@@ -1,8 +1,5 @@
 import type { WebSocket } from 'ws';
-import { and, asc, eq, gt } from 'drizzle-orm';
-import type { Db } from '../db/client.js';
-import { balls } from '../db/schema.js';
-import { toBallMessage, type BallMessage, type BallRow } from '../matches/types.js';
+import type { BallMessage } from '../matches/types.js';
 
 interface Subscriber {
   socket: WebSocket;
@@ -11,18 +8,23 @@ interface Subscriber {
   lastSentSeq: number;
 }
 
+export type FetchReplay = (matchId: string, since: number) => Promise<BallMessage[]>;
+
 /**
  * Fans out balls to every connected fan for a match, in-memory, single
  * instance. A reconnecting client passes `since`: the hub registers it first
- * (so any ball broadcast while we're still querying history gets queued
- * instead of dropped), replays the missed balls from Postgres in order, then
- * flushes the queue with anything already-sent filtered out, then goes live.
- * Multi-instance fan-out (Redis pub/sub) is deferred to the scale-out step.
+ * (so any ball broadcast while we're still fetching history gets queued
+ * instead of dropped), replays the missed balls in order via the injected
+ * `fetchReplay` (production: a Postgres query; tests: a controllable fake so
+ * the queue-then-flush race can be tested deterministically, no timing
+ * hacks), then flushes the queue with anything already-sent filtered out,
+ * then goes live. Multi-instance fan-out (Redis pub/sub) is deferred to the
+ * scale-out step.
  */
 export class WsHub {
   private subscribersByMatch = new Map<string, Set<Subscriber>>();
 
-  constructor(private db: Db) {}
+  constructor(private fetchReplay: FetchReplay) {}
 
   async handleConnection(socket: WebSocket, matchId: string, since: number | undefined) {
     const subscriber: Subscriber = {
@@ -40,14 +42,9 @@ export class WsHub {
     }
 
     try {
-      const rows = await this.db
-        .select()
-        .from(balls)
-        .where(and(eq(balls.matchId, matchId), gt(balls.seq, since)))
-        .orderBy(asc(balls.seq));
-
-      for (const row of rows) {
-        this.sendDirect(subscriber, toBallMessage(row as unknown as BallRow));
+      const rows = await this.fetchReplay(matchId, since);
+      for (const msg of rows) {
+        this.sendDirect(subscriber, msg);
       }
     } finally {
       const queued = subscriber.queue.filter((msg) => msg.seq > subscriber.lastSentSeq);

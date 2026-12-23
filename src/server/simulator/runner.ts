@@ -13,7 +13,7 @@ const TICK_MS = 2500;
 
 // Arbitrary fixed key identifying "the demo match simulator" lock, so only
 // one process in the fleet ever runs the ticker.
-const SIMULATOR_LOCK_KEY = 8362193347n;
+const SIMULATOR_LOCK_KEY = 8362193347;
 
 export interface SimulatorHandle {
   stop: () => Promise<void>;
@@ -35,9 +35,10 @@ export async function startSimulator(opts: {
   // Dedicated connection, separate from the shared pool, so the advisory
   // lock is tied to a single session for this process's lifetime.
   const lockConn = postgres(opts.databaseUrl, { max: 1 });
-  const [{ acquired }] = await lockConn<{ acquired: boolean }[]>`
+  const lockRows = await lockConn<{ acquired: boolean }[]>`
     select pg_try_advisory_lock(${SIMULATOR_LOCK_KEY}::bigint) as acquired
   `;
+  const acquired = lockRows[0]?.acquired ?? false;
 
   if (!acquired) {
     await lockConn.end();

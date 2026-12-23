@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { computeScorecard } from '../src/server/matches/scorecard.js';
+
+function ball(
+  seq: number,
+  isLegal: boolean,
+  batterRuns: number,
+  extraRuns: number,
+  isWicket = false,
+) {
+  return { seq, isLegal, batterRuns, extraRuns, isWicket };
+}
+
+describe('computeScorecard', () => {
+  it('counts only legal balls toward overs', () => {
+    const balls = [
+      ball(1, true, 1, 0),
+      ball(2, false, 0, 1), // wide: run + seq, no legal ball
+      ball(3, true, 4, 0),
+      ball(4, false, 0, 1), // no-ball: run + seq, no legal ball
+      ball(5, true, 0, 0),
+      ball(6, true, 0, 0, true), // wicket, legal
+      ball(7, true, 1, 0),
+    ];
+
+    const card = computeScorecard(balls);
+
+    // legal balls: seq 1,3,5,6,7 = 5 legal balls -> 0 completed overs, 5 in current over
+    expect(card.legalBalls).toBe(5);
+    expect(card.completedOvers).toBe(0);
+    expect(card.ballsInCurrentOver).toBe(5);
+    expect(card.oversDisplay).toBe('0.5');
+    // runs: 1 + 1(wide) + 4 + 1(no-ball) + 0 + 0 + 1 = 8
+    expect(card.runs).toBe(8);
+    expect(card.wickets).toBe(1);
+  });
+
+  it('rolls over to a new over after exactly 6 legal balls', () => {
+    const balls = Array.from({ length: 6 }, (_, i) => ball(i + 1, true, 1, 0));
+    const card = computeScorecard(balls);
+    expect(card.completedOvers).toBe(1);
+    expect(card.ballsInCurrentOver).toBe(0);
+    expect(card.oversDisplay).toBe('1.0');
+    expect(card.legalBalls).toBe(6);
+  });
+
+  it('computes run rate from legal balls only, ignoring extras balls bowled', () => {
+    // 12 legal balls (2 overs) for 12 runs, plus 3 wides adding 3 more runs
+    // and 3 more seqs but no extra overs.
+    const legalBalls = Array.from({ length: 12 }, (_, i) => ball(i + 1, true, 1, 0));
+    const wides = [ball(100, false, 0, 1), ball(101, false, 0, 1), ball(102, false, 0, 1)];
+    const card = computeScorecard([...legalBalls, ...wides]);
+
+    expect(card.legalBalls).toBe(12);
+    expect(card.completedOvers).toBe(2);
+    expect(card.runs).toBe(15);
+    expect(card.runRate).toBeCloseTo(15 / 2, 10);
+  });
+
+  it('returns zero run rate before any legal ball has been bowled', () => {
+    const card = computeScorecard([ball(1, false, 0, 1)]);
+    expect(card.legalBalls).toBe(0);
+    expect(card.runRate).toBe(0);
+  });
+
+  it('is independent of input order (sorts by seq first)', () => {
+    const inOrder = computeScorecard([ball(1, true, 1, 0), ball(2, true, 4, 0), ball(3, false, 0, 1)]);
+    const shuffled = computeScorecard([ball(3, false, 0, 1), ball(1, true, 1, 0), ball(2, true, 4, 0)]);
+    expect(shuffled).toEqual(inOrder);
+  });
+});

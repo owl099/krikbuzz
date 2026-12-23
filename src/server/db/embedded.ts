@@ -60,7 +60,7 @@ async function listDatabases(pg: EmbeddedPostgres): Promise<string[]> {
   await client.connect();
   try {
     const result = await client.query<{ datname: string }>('select datname from pg_database');
-    return result.rows.map((row) => row.datname);
+    return result.rows.map((row: { datname: string }) => row.datname);
   } finally {
     await client.end();
   }

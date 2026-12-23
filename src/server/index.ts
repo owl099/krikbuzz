@@ -1,7 +1,10 @@
 import 'dotenv/config';
+import { and, asc, eq, gt } from 'drizzle-orm';
 import { buildApp } from './app.js';
 import { createDb } from './db/client.js';
+import { balls } from './db/schema.js';
 import { WsHub } from './ws/hub.js';
+import { toBallMessage, type BallRow } from './matches/types.js';
 import { startSimulator } from './simulator/runner.js';
 import { DEMO_MATCH_CONFIG } from './simulator/roster.js';
 
@@ -14,7 +17,14 @@ if (!jwtSecret) throw new Error('JWT_SECRET is required');
 const port = Number(process.env.PORT ?? 3000);
 
 const { db } = createDb(databaseUrl);
-const hub = new WsHub(db);
+const hub = new WsHub(async (matchId, since) => {
+  const rows = await db
+    .select()
+    .from(balls)
+    .where(and(eq(balls.matchId, matchId), gt(balls.seq, since)))
+    .orderBy(asc(balls.seq));
+  return rows.map((row) => toBallMessage(row as unknown as BallRow));
+});
 
 const app = await buildApp({ db, hub, jwtSecret });
 
@@ -27,7 +37,7 @@ const simulator = await startSimulator({
 });
 
 if (!simulator.isRunning) {
-  app.log.info('Simulator advisory lock held elsewhere; this process will not tick the demo match.');
+  console.log('Simulator advisory lock held elsewhere; this process will not tick the demo match.');
 }
 
 await app.listen({ port, host: '0.0.0.0' });
