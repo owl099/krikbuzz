@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.local
+*.log
+.pgdata/
+.pgdata-test/
+coverage/
+.DS_Store
