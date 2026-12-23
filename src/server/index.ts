@@ -1,0 +1,40 @@
+import 'dotenv/config';
+import { buildApp } from './app.js';
+import { createDb } from './db/client.js';
+import { WsHub } from './ws/hub.js';
+import { startSimulator } from './simulator/runner.js';
+import { DEMO_MATCH_CONFIG } from './simulator/roster.js';
+
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error('DATABASE_URL is required');
+
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret) throw new Error('JWT_SECRET is required');
+
+const port = Number(process.env.PORT ?? 3000);
+
+const { db } = createDb(databaseUrl);
+const hub = new WsHub(db);
+
+const app = await buildApp({ db, hub, jwtSecret });
+
+const simulator = await startSimulator({
+  databaseUrl,
+  db,
+  hub,
+  matchId: DEMO_MATCH_CONFIG.matchId,
+  config: { oversLimit: DEMO_MATCH_CONFIG.oversLimit, teamA: DEMO_MATCH_CONFIG.teamA, teamB: DEMO_MATCH_CONFIG.teamB },
+});
+
+if (!simulator.isRunning) {
+  app.log.info('Simulator advisory lock held elsewhere; this process will not tick the demo match.');
+}
+
+await app.listen({ port, host: '0.0.0.0' });
+console.log(`krikbuzz-live listening on :${port}`);
+
+process.on('SIGTERM', async () => {
+  await simulator.stop();
+  await app.close();
+  process.exit(0);
+});

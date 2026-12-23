@@ -1,0 +1,29 @@
+import type { FastifyInstance } from 'fastify';
+import websocketPlugin from '@fastify/websocket';
+import type { WsHub } from './hub.js';
+
+interface WsQuery {
+  matchId?: string;
+  since?: string;
+}
+
+export async function registerWs(app: FastifyInstance, hub: WsHub) {
+  await app.register(websocketPlugin);
+
+  app.get<{ Querystring: WsQuery }>('/ws', { websocket: true }, (socket, request) => {
+    const matchId = request.query.matchId;
+    if (!matchId) {
+      socket.close(1008, 'matchId is required');
+      return;
+    }
+
+    const sinceRaw = request.query.since;
+    let since: number | undefined;
+    if (sinceRaw !== undefined) {
+      const parsed = Number(sinceRaw);
+      since = Number.isFinite(parsed) ? parsed : undefined;
+    }
+
+    void hub.handleConnection(socket, matchId, since);
+  });
+}
