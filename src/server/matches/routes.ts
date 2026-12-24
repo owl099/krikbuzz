@@ -3,6 +3,7 @@ import { and, asc, eq, gt } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { balls, matches } from '../db/schema.js';
 import { toBallMessage } from './types.js';
+import { computeOpenOver } from './predictions.js';
 
 interface BallsQuery {
   since?: string;
@@ -11,7 +12,16 @@ interface BallsQuery {
 export function registerMatchesRoutes(app: FastifyInstance, db: Db) {
   app.get('/api/matches', async () => {
     const rows = await db.select().from(matches);
-    return { matches: rows };
+    const withOpenOver = await Promise.all(
+      rows.map(async (match) => {
+        const inningsBalls = await db
+          .select({ over: balls.over, isLegal: balls.isLegal })
+          .from(balls)
+          .where(and(eq(balls.matchId, match.id), eq(balls.round, match.round), eq(balls.innings, match.innings)));
+        return { ...match, openOver: computeOpenOver(match, inningsBalls) };
+      }),
+    );
+    return { matches: withOpenOver };
   });
 
   app.get<{ Params: { id: string }; Querystring: BallsQuery }>(

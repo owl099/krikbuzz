@@ -35,14 +35,21 @@ const hub = new WsHub(
   },
 );
 
-const app = await buildApp({ db, hub, jwtSecret });
+const demoConfig = {
+  oversLimit: DEMO_MATCH_CONFIG.oversLimit,
+  teamA: DEMO_MATCH_CONFIG.teamA,
+  teamB: DEMO_MATCH_CONFIG.teamB,
+};
+const matchConfigs = new Map([[DEMO_MATCH_CONFIG.matchId, demoConfig]]);
+
+const app = await buildApp({ db, hub, jwtSecret, matchConfigs });
 
 const simulator = await startSimulator({
   databaseUrl,
   db,
   hub,
   matchId: DEMO_MATCH_CONFIG.matchId,
-  config: { oversLimit: DEMO_MATCH_CONFIG.oversLimit, teamA: DEMO_MATCH_CONFIG.teamA, teamB: DEMO_MATCH_CONFIG.teamB },
+  config: demoConfig,
 });
 
 if (!simulator.isRunning) {

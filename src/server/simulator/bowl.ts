@@ -99,10 +99,14 @@ async function scoreOver(tx: Tx, matchId: string, overEnded: OverEnded): Promise
         eq(balls.matchId, matchId),
         eq(balls.round, overEnded.round),
         eq(balls.innings, overEnded.innings),
-        eq(balls.over, overEnded.over),
+        eq(balls.over, overEnded.over), // balls.over is 0-indexed
       ),
     );
   const actualBucket = bucketFor(runsRow?.overRuns ?? 0);
+
+  // predictions.over is 1-indexed (the contract's "over starts at 1"),
+  // while balls.over above is the reducer's internal 0-indexed value.
+  const predictionsOver = overEnded.over + 1;
 
   // One UPDATE for every prediction on this over, not a loop: points
   // depend only on each row's own bucket vs. the over's actual bucket.
@@ -117,7 +121,7 @@ async function scoreOver(tx: Tx, matchId: string, overEnded: OverEnded): Promise
     where ${predictions.matchId} = ${matchId}
       and ${predictions.round} = ${overEnded.round}
       and ${predictions.innings} = ${overEnded.innings}
-      and ${predictions.over} = ${overEnded.over}
+      and ${predictions.over} = ${predictionsOver}
       and ${predictions.scoredAt} is null
   `);
 }
