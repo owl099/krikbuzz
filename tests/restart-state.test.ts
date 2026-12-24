@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyDelivery, createInitialMatchState, type NewBall } from '../src/server/simulator/reducer.js';
-import { rebuildState } from '../src/server/simulator/rebuild.js';
+import { rebuildRoundState } from '../src/server/simulator/rebuild.js';
 import type { BallRow } from '../src/server/matches/types.js';
 import { legal, testConfig, wicket, wide } from './fixtures/roster.js';
 
@@ -24,11 +24,10 @@ describe('state rebuild after a restart', () => {
     expect(state.current.ballsInCurrentOver).toBe(4);
     expect(state.current.currentBowler).not.toBeNull();
 
-    const rebuilt = rebuildState(testConfig(20), saved);
+    const rebuilt = rebuildRoundState(testConfig(20), state.round, saved);
 
     expect(rebuilt.round).toBe(state.round);
     expect(rebuilt.innings).toBe(state.innings);
-    expect(rebuilt.seq).toBe(state.seq);
     expect(rebuilt.target).toBe(state.target);
     expect(rebuilt.battingTeam.name).toBe(state.battingTeam.name);
     expect(rebuilt.bowlingTeam.name).toBe(state.bowlingTeam.name);
@@ -47,7 +46,7 @@ describe('state rebuild after a restart', () => {
     expect([...rebuilt.current.bowlerOvers.entries()]).toEqual([...state.current.bowlerOvers.entries()]);
   });
 
-  it('only replays the current round, and seeds seq from before that round', () => {
+  it('only replays the given round\'s balls, regardless of round number', () => {
     let state = createInitialMatchState(0, testConfig(1)); // 1-over innings -> short match
     const saved: BallRow[] = [];
 
@@ -66,18 +65,17 @@ describe('state rebuild after a restart', () => {
 
     expect(state.round).toBe(1); // sanity: we are indeed in round 1 now
 
-    const rebuilt = rebuildState(testConfig(1), saved);
+    const round1Balls = saved.filter((b) => b.round === 1);
+    const rebuilt = rebuildRoundState(testConfig(1), 1, round1Balls);
     expect(rebuilt.round).toBe(1);
-    expect(rebuilt.seq).toBe(state.seq);
     expect(rebuilt.current.runs).toBe(state.current.runs);
     expect(rebuilt.current.legalBalls).toBe(2);
   });
 
-  it('rebuilds a brand-new, never-started match the same way a real boot would see it', () => {
-    const rebuilt = rebuildState(testConfig(20), []);
-    expect(rebuilt.round).toBe(0);
+  it('rebuilds a round that has not had a single ball bowled yet, the same way a real boot would see it', () => {
+    const rebuilt = rebuildRoundState(testConfig(20), 3, []);
+    expect(rebuilt.round).toBe(3); // not always 0 -- a fresh round mid-match, not just a fresh match
     expect(rebuilt.innings).toBe(1);
-    expect(rebuilt.seq).toBe(0);
     expect(rebuilt.current.runs).toBe(0);
   });
 });

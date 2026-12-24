@@ -1,70 +1,95 @@
 import type { WebSocket } from 'ws';
 import type { BallMessage } from '../matches/types.js';
+import type { LeaderboardEntry } from '../matches/leaderboard.js';
 
 interface Subscriber {
   socket: WebSocket;
-  replaying: boolean;
-  queue: BallMessage[];
   lastSentSeq: number;
+  /** Serializes every send for this subscriber, so a DB fetch in flight for
+   * one event can never let a later event overtake it and change order. */
+  chain: Promise<void>;
 }
 
-export type FetchReplay = (matchId: string, since: number) => Promise<BallMessage[]>;
+export type FetchSince = (matchId: string, since: number) => Promise<BallMessage[]>;
+export type FetchMaxSeq = (matchId: string) => Promise<number>;
+
+export interface LeaderboardMessage {
+  type: 'leaderboard';
+  entries: LeaderboardEntry[];
+}
 
 /**
- * Fans out balls to every connected fan for a match, in-memory, single
- * instance. A reconnecting client passes `since`: the hub registers it first
- * (so any ball broadcast while we're still fetching history gets queued
- * instead of dropped), replays the missed balls in order via the injected
- * `fetchReplay` (production: a Postgres query; tests: a controllable fake so
- * the queue-then-flush race can be tested deterministically, no timing
- * hacks), then flushes the queue with anything already-sent filtered out,
- * then goes live. Multi-instance fan-out (Redis pub/sub) is deferred to the
- * scale-out step.
+ * Fans out balls (and leaderboard updates) to every connected fan for a
+ * match, in-memory, single instance. Multi-instance fan-out (Redis
+ * pub/sub) is deferred to the scale-out step.
+ *
+ * Every subscriber tracks the last seq actually sent to it. Before
+ * delivering a ball, if the subscriber is more than one seq behind, the
+ * missing range is pulled from the DB first — covers a ball saved (and
+ * broadcast) by another process this hub instance never heard about, or
+ * one saved while this subscriber's own queue was still busy — so delivery
+ * is never gapped, never duplicated, never reordered. A client that
+ * connects with no `since` starts live-only from the match's current seq,
+ * so it never sees history it didn't ask for.
  */
 export class WsHub {
   private subscribersByMatch = new Map<string, Set<Subscriber>>();
 
-  constructor(private fetchReplay: FetchReplay) {}
+  constructor(
+    private fetchSince: FetchSince,
+    private fetchMaxSeq: FetchMaxSeq = async () => 0,
+  ) {}
 
   async handleConnection(socket: WebSocket, matchId: string, since: number | undefined) {
-    const subscriber: Subscriber = {
-      socket,
-      replaying: since !== undefined,
-      queue: [],
-      lastSentSeq: since ?? -1,
-    };
+    const subscriber: Subscriber = { socket, lastSentSeq: -1, chain: Promise.resolve() };
 
+    // Subscribe before any async work so a broadcast firing while we're
+    // still figuring out the starting point queues behind it instead of
+    // racing it.
     this.subscribe(matchId, subscriber);
     socket.on('close', () => this.unsubscribe(matchId, subscriber));
 
-    if (since === undefined) {
-      return; // live balls only, per contract
-    }
-
-    try {
-      const rows = await this.fetchReplay(matchId, since);
-      for (const msg of rows) {
-        this.sendDirect(subscriber, msg);
+    await this.enqueue(subscriber, async () => {
+      if (since !== undefined) {
+        const rows = await this.fetchSince(matchId, since);
+        subscriber.lastSentSeq = since;
+        for (const row of rows) this.deliverOne(subscriber, row);
+      } else {
+        subscriber.lastSentSeq = await this.fetchMaxSeq(matchId);
       }
-    } finally {
-      const queued = subscriber.queue.filter((msg) => msg.seq > subscriber.lastSentSeq);
-      subscriber.queue = [];
-      for (const msg of queued) {
-        this.sendDirect(subscriber, msg);
-      }
-      subscriber.replaying = false;
-    }
+    });
   }
 
   broadcast(matchId: string, message: BallMessage) {
     const subs = this.subscribersByMatch.get(matchId);
     if (!subs) return;
     for (const sub of subs) {
-      if (sub.replaying) {
-        sub.queue.push(message);
-      } else {
-        this.sendDirect(sub, message);
-      }
+      this.enqueue(sub, async () => {
+        if (message.seq <= sub.lastSentSeq) return; // already sent, or stale
+
+        if (sub.lastSentSeq < message.seq - 1) {
+          // Gap: back-fill from the DB. This also covers `message` itself,
+          // since it's already saved by the time it's broadcast.
+          const rows = await this.fetchSince(matchId, sub.lastSentSeq);
+          for (const row of rows) this.deliverOne(sub, row);
+          return;
+        }
+
+        this.deliverOne(sub, message);
+      });
+    }
+  }
+
+  broadcastLeaderboard(matchId: string, entries: LeaderboardEntry[]) {
+    const subs = this.subscribersByMatch.get(matchId);
+    if (!subs) return;
+    const message: LeaderboardMessage = { type: 'leaderboard', entries };
+    for (const sub of subs) {
+      this.enqueue(sub, async () => {
+        if (sub.socket.readyState === sub.socket.OPEN) {
+          sub.socket.send(JSON.stringify(message));
+        }
+      });
     }
   }
 
@@ -72,12 +97,21 @@ export class WsHub {
     return this.subscribersByMatch.get(matchId)?.size ?? 0;
   }
 
-  private sendDirect(sub: Subscriber, message: BallMessage) {
-    if (message.seq <= sub.lastSentSeq) return;
-    sub.lastSentSeq = message.seq;
+  private deliverOne(sub: Subscriber, message: BallMessage) {
+    if (message.seq <= sub.lastSentSeq) return; // ignore anything already sent
     if (sub.socket.readyState === sub.socket.OPEN) {
       sub.socket.send(JSON.stringify(message));
     }
+    sub.lastSentSeq = message.seq;
+  }
+
+  /** Runs `task` after every previously enqueued task for this subscriber,
+   * in order, even if an earlier one failed — so one bad fetch can't wedge
+   * a subscriber's delivery forever. */
+  private enqueue(sub: Subscriber, task: () => Promise<void>): Promise<void> {
+    const result = sub.chain.then(task);
+    sub.chain = result.catch(() => {});
+    return result;
   }
 
   private subscribe(matchId: string, sub: Subscriber) {

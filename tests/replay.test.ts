@@ -5,10 +5,15 @@ import { WsHub } from '../src/server/ws/hub.js';
 import { buildApp } from '../src/server/app.js';
 import { matches, balls } from '../src/server/db/schema.js';
 import { toBallMessage, type BallRow } from '../src/server/matches/types.js';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { getTestDb, truncateAll } from './setup/db.js';
 import { FakeSocket } from './fixtures/fake-socket.js';
 import { ballMessage } from './fixtures/ball-message.js';
+
+// `broadcast` serializes delivery through a per-subscriber microtask chain
+// (so a gap-fill DB fetch for one event can never let a later one overtake
+// it); a macrotask tick is enough for any depth of that chain to settle.
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('WsHub replay-then-live handoff (unit, no DB)', () => {
   it('replays missed balls in order, then flushes balls queued during the replay, with no duplicates', async () => {
@@ -29,6 +34,7 @@ describe('WsHub replay-then-live handoff (unit, no DB)', () => {
     // The replay source only knew about seq 3 at the time it was queried.
     resolveReplay([ballMessage(3)]);
     await connectionPromise;
+    await flush();
 
     expect(socket.receivedSeqs()).toEqual([3, 4]);
   });
@@ -49,18 +55,23 @@ describe('WsHub replay-then-live handoff (unit, no DB)', () => {
 
     resolveReplay([ballMessage(3), ballMessage(4)]); // DB caught up to seq 4 by the time it ran
     await connectionPromise;
+    await flush();
 
     expect(socket.receivedSeqs()).toEqual([3, 4]);
   });
 
   it('goes straight to live-only with no replay when since is omitted', async () => {
-    const hub = new WsHub(async () => {
-      throw new Error('fetchReplay must not be called when since is omitted');
-    });
+    const hub = new WsHub(
+      async () => {
+        throw new Error('fetchReplay must not be called when since is omitted');
+      },
+      async () => 0,
+    );
     const socket = new FakeSocket();
 
     await hub.handleConnection(socket as any, 'm1', undefined);
     hub.broadcast('m1', ballMessage(1));
+    await flush();
 
     expect(socket.receivedSeqs()).toEqual([1]);
   });
@@ -76,14 +87,23 @@ describe('replay over a real server and Postgres', () => {
     await truncateAll(db);
     await db.insert(matches).values({ id: 'replay-match', teamA: 'A', teamB: 'B', oversLimit: 20 });
 
-    hub = new WsHub(async (matchId, since) => {
-      const rows = await db
-        .select()
-        .from(balls)
-        .where(and(eq(balls.matchId, matchId), gt(balls.seq, since)))
-        .orderBy(asc(balls.seq));
-      return rows.map((row) => toBallMessage(row as unknown as BallRow));
-    });
+    hub = new WsHub(
+      async (matchId, since) => {
+        const rows = await db
+          .select()
+          .from(balls)
+          .where(and(eq(balls.matchId, matchId), gt(balls.seq, since)))
+          .orderBy(asc(balls.seq));
+        return rows.map((row) => toBallMessage(row as unknown as BallRow));
+      },
+      async (matchId) => {
+        const [row] = await db
+          .select({ maxSeq: sql<number>`coalesce(max(${balls.seq}), 0)::int` })
+          .from(balls)
+          .where(eq(balls.matchId, matchId));
+        return row?.maxSeq ?? 0;
+      },
+    );
 
     app = await buildApp({ db, hub, jwtSecret: 'test-secret' });
     await app.listen({ port: 0, host: '127.0.0.1' });

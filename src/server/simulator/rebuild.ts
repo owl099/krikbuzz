@@ -3,26 +3,23 @@ import { applyDelivery, createInitialMatchState } from './reducer.js';
 import type { BallRow } from '../matches/types.js';
 
 /**
- * Reconstructs live match state purely from this match's saved balls —
- * never from an in-memory snapshot. Finds the current round (the highest
- * round present), replays only that round's balls through the same
- * `applyDelivery` reducer the live simulator uses, and seeds `seq` from the
- * ball immediately before the round so the global sequence keeps climbing.
+ * Reconstructs this round's live match state (strike, bowler quotas,
+ * wickets, innings progress) purely from this round's saved balls — never
+ * from an in-memory snapshot. The caller already knows the current round
+ * from the locked `matches` row, so only that round's balls need loading
+ * (not the whole match's history).
+ *
+ * `seq` on the returned state is a placeholder (0-based on replay order
+ * within the round) — the caller always overwrites it with a fresh
+ * MAX(seq)+1 over the whole match before bowling the next ball, so a
+ * restart or a handover between processes never duplicates or skips seq.
  */
-export function rebuildState(config: MatchConfig, allBallsForMatch: BallRow[]): MatchSimState {
-  if (allBallsForMatch.length === 0) {
-    return createInitialMatchState(0, config, 0);
-  }
+export function rebuildRoundState(config: MatchConfig, round: number, roundBalls: BallRow[]): MatchSimState {
+  const sorted = [...roundBalls].sort((a, b) => a.seq - b.seq);
 
-  const sorted = [...allBallsForMatch].sort((a, b) => a.seq - b.seq);
-  const currentRound = Math.max(...sorted.map((b) => b.round));
-  const roundBalls = sorted.filter((b) => b.round === currentRound);
-  const overallLastSeq = sorted[sorted.length - 1]!.seq;
-  const seqBeforeRound = roundBalls.length > 0 ? roundBalls[0]!.seq - 1 : overallLastSeq;
+  let state = createInitialMatchState(round, config, 0);
 
-  let state = createInitialMatchState(currentRound, config, seqBeforeRound);
-
-  for (const row of roundBalls) {
+  for (const row of sorted) {
     const { state: next } = applyDelivery(state, {
       isLegal: row.isLegal,
       extraType: row.extraType as ExtraType,

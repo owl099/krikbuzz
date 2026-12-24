@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { buildApp } from './app.js';
 import { createDb } from './db/client.js';
 import { balls } from './db/schema.js';
@@ -17,14 +17,23 @@ if (!jwtSecret) throw new Error('JWT_SECRET is required');
 const port = Number(process.env.PORT ?? 3000);
 
 const { db } = createDb(databaseUrl);
-const hub = new WsHub(async (matchId, since) => {
-  const rows = await db
-    .select()
-    .from(balls)
-    .where(and(eq(balls.matchId, matchId), gt(balls.seq, since)))
-    .orderBy(asc(balls.seq));
-  return rows.map((row) => toBallMessage(row as unknown as BallRow));
-});
+const hub = new WsHub(
+  async (matchId, since) => {
+    const rows = await db
+      .select()
+      .from(balls)
+      .where(and(eq(balls.matchId, matchId), gt(balls.seq, since)))
+      .orderBy(asc(balls.seq));
+    return rows.map((row) => toBallMessage(row as unknown as BallRow));
+  },
+  async (matchId) => {
+    const [row] = await db
+      .select({ maxSeq: sql<number>`coalesce(max(${balls.seq}), 0)::int` })
+      .from(balls)
+      .where(eq(balls.matchId, matchId));
+    return row?.maxSeq ?? 0;
+  },
+);
 
 const app = await buildApp({ db, hub, jwtSecret });
 

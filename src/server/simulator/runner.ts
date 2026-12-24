@@ -1,13 +1,8 @@
 import postgres from 'postgres';
-import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { balls, matches } from '../db/schema.js';
-import type { BallRow } from '../matches/types.js';
-import { toBallMessage } from '../matches/types.js';
 import type { WsHub } from '../ws/hub.js';
-import { decideOutcome, type MatchConfig, type MatchSimState } from './reducer.js';
-import { applyDelivery } from './reducer.js';
-import { rebuildState } from './rebuild.js';
+import type { MatchConfig } from './reducer.js';
+import { bowlNextBall, ensureMatchRow } from './bowl.js';
 
 const TICK_MS = 2500;
 const LOCK_RETRY_MS = 2000;
@@ -26,6 +21,15 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Owns the "who auto-ticks the demo match on a timer" decision via a
+ * Postgres advisory lock — nothing more. The actual bowling (and its
+ * correctness under concurrent callers, including a manual /simulate call
+ * on a different process) lives in `bowlNextBall`, which this just calls
+ * on a schedule. If another process holds the lock, this keeps retrying
+ * every `lockRetryMs` instead of giving up, so it takes over automatically
+ * if that process dies or is redeployed.
+ */
 export async function startSimulator(opts: {
   databaseUrl: string;
   db: Db;
@@ -45,7 +49,6 @@ export async function startSimulator(opts: {
   let running = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lockConn: ReturnType<typeof postgres> | null = null;
-  let state: MatchSimState;
 
   // Dedicated connection, separate from the shared pool, so the advisory
   // lock is tied to a single session for as long as this process holds it.
@@ -63,40 +66,6 @@ export async function startSimulator(opts: {
     return false;
   }
 
-  // Rebuilds state from whatever balls exist right now (never from an
-  // in-memory snapshot taken earlier), so a process that wins the lock only
-  // after retrying still bowls from the true current state.
-  async function beginTicking() {
-    const existingBalls = await db
-      .select()
-      .from(balls)
-      .where(eq(balls.matchId, matchId))
-      .orderBy(asc(balls.seq));
-
-    state = rebuildState(config, existingBalls as unknown as BallRow[]);
-    await syncMatchRow(db, matchId, state);
-
-    running = true;
-    timer = setTimeout(loop, tickMs);
-  }
-
-  async function tick() {
-    const delivery = decideOutcome();
-    const { state: nextState, ball } = applyDelivery(state, delivery);
-
-    const [inserted] = await db
-      .insert(balls)
-      .values({ matchId, ...ball })
-      .returning();
-
-    if (inserted) {
-      hub.broadcast(matchId, toBallMessage(inserted as unknown as BallRow));
-    }
-
-    state = nextState;
-    await syncMatchRow(db, matchId, state);
-  }
-
   // Recursive setTimeout (not setInterval) so a slow tick can never overlap
   // with the next one: the next tick is only scheduled once this one
   // finishes, and the delay is shortened by however long it took.
@@ -104,7 +73,7 @@ export async function startSimulator(opts: {
     if (stopped) return;
     const start = Date.now();
     try {
-      await tick();
+      await bowlNextBall({ db, hub, matchId, config });
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('[simulator] tick failed', err);
@@ -115,13 +84,12 @@ export async function startSimulator(opts: {
   }
 
   // Keeps retrying forever (every `lockRetryMs`) until it wins the lock or
-  // is stopped, instead of giving up — so if the process holding the lock
-  // dies or is redeployed, this process eventually takes over the demo
-  // match without anyone restarting it.
+  // is stopped, instead of giving up.
   async function acquireThenRun() {
     while (!stopped) {
       if (await tryAcquireLock()) {
-        await beginTicking();
+        running = true;
+        timer = setTimeout(loop, tickMs);
         return;
       }
       await delay(lockRetryMs);
@@ -130,7 +98,8 @@ export async function startSimulator(opts: {
 
   const acquiredImmediately = await tryAcquireLock();
   if (acquiredImmediately) {
-    await beginTicking();
+    running = true;
+    timer = setTimeout(loop, tickMs);
   } else {
     void acquireThenRun();
   }
@@ -145,32 +114,4 @@ export async function startSimulator(opts: {
       if (lockConn) await lockConn.end();
     },
   };
-}
-
-async function ensureMatchRow(db: Db, matchId: string, config: MatchConfig) {
-  await db
-    .insert(matches)
-    .values({
-      id: matchId,
-      teamA: config.teamA.name,
-      teamB: config.teamB.name,
-      oversLimit: config.oversLimit,
-      status: 'live',
-      innings: 1,
-      target: null,
-      round: 0,
-    })
-    .onConflictDoNothing({ target: matches.id });
-}
-
-async function syncMatchRow(db: Db, matchId: string, state: MatchSimState) {
-  await db
-    .update(matches)
-    .set({
-      innings: state.innings,
-      target: state.target,
-      round: state.round,
-      status: 'live',
-    })
-    .where(eq(matches.id, matchId));
 }
