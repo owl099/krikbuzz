@@ -10,6 +10,7 @@ import { applyDelivery } from './reducer.js';
 import { rebuildState } from './rebuild.js';
 
 const TICK_MS = 2500;
+const LOCK_RETRY_MS = 2000;
 
 // Arbitrary fixed key identifying "the demo match simulator" lock, so only
 // one process in the fleet ever runs the ticker.
@@ -17,8 +18,12 @@ const SIMULATOR_LOCK_KEY = 8362193347;
 
 export interface SimulatorHandle {
   stop: () => Promise<void>;
-  /** True if this process won the advisory lock and is actually ticking. */
-  isRunning: boolean;
+  /** True once this process has won the advisory lock and is actually ticking. */
+  readonly isRunning: boolean;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export async function startSimulator(opts: {
@@ -27,35 +32,53 @@ export async function startSimulator(opts: {
   hub: WsHub;
   matchId: string;
   config: MatchConfig;
+  tickMs?: number;
+  lockRetryMs?: number;
 }): Promise<SimulatorHandle> {
   const { db, hub, matchId, config } = opts;
+  const tickMs = opts.tickMs ?? TICK_MS;
+  const lockRetryMs = opts.lockRetryMs ?? LOCK_RETRY_MS;
 
   await ensureMatchRow(db, matchId, config);
 
-  // Dedicated connection, separate from the shared pool, so the advisory
-  // lock is tied to a single session for this process's lifetime.
-  const lockConn = postgres(opts.databaseUrl, { max: 1 });
-  const lockRows = await lockConn<{ acquired: boolean }[]>`
-    select pg_try_advisory_lock(${SIMULATOR_LOCK_KEY}::bigint) as acquired
-  `;
-  const acquired = lockRows[0]?.acquired ?? false;
+  let stopped = false;
+  let running = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let lockConn: ReturnType<typeof postgres> | null = null;
+  let state: MatchSimState;
 
-  if (!acquired) {
-    await lockConn.end();
-    return { stop: async () => {}, isRunning: false };
+  // Dedicated connection, separate from the shared pool, so the advisory
+  // lock is tied to a single session for as long as this process holds it.
+  async function tryAcquireLock(): Promise<boolean> {
+    const conn = postgres(opts.databaseUrl, { max: 1 });
+    const lockRows = await conn<{ acquired: boolean }[]>`
+      select pg_try_advisory_lock(${SIMULATOR_LOCK_KEY}::bigint) as acquired
+    `;
+    const acquired = lockRows[0]?.acquired ?? false;
+    if (acquired) {
+      lockConn = conn;
+      return true;
+    }
+    await conn.end();
+    return false;
   }
 
-  const existingBalls = await db
-    .select()
-    .from(balls)
-    .where(eq(balls.matchId, matchId))
-    .orderBy(asc(balls.seq));
+  // Rebuilds state from whatever balls exist right now (never from an
+  // in-memory snapshot taken earlier), so a process that wins the lock only
+  // after retrying still bowls from the true current state.
+  async function beginTicking() {
+    const existingBalls = await db
+      .select()
+      .from(balls)
+      .where(eq(balls.matchId, matchId))
+      .orderBy(asc(balls.seq));
 
-  let state: MatchSimState = rebuildState(config, existingBalls as unknown as BallRow[]);
-  await syncMatchRow(db, matchId, state);
+    state = rebuildState(config, existingBalls as unknown as BallRow[]);
+    await syncMatchRow(db, matchId, state);
 
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+    running = true;
+    timer = setTimeout(loop, tickMs);
+  }
 
   async function tick() {
     const delivery = decideOutcome();
@@ -88,17 +111,38 @@ export async function startSimulator(opts: {
     }
     if (stopped) return;
     const elapsed = Date.now() - start;
-    timer = setTimeout(loop, Math.max(0, TICK_MS - elapsed));
+    timer = setTimeout(loop, Math.max(0, tickMs - elapsed));
   }
 
-  timer = setTimeout(loop, TICK_MS);
+  // Keeps retrying forever (every `lockRetryMs`) until it wins the lock or
+  // is stopped, instead of giving up — so if the process holding the lock
+  // dies or is redeployed, this process eventually takes over the demo
+  // match without anyone restarting it.
+  async function acquireThenRun() {
+    while (!stopped) {
+      if (await tryAcquireLock()) {
+        await beginTicking();
+        return;
+      }
+      await delay(lockRetryMs);
+    }
+  }
+
+  const acquiredImmediately = await tryAcquireLock();
+  if (acquiredImmediately) {
+    await beginTicking();
+  } else {
+    void acquireThenRun();
+  }
 
   return {
-    isRunning: true,
+    get isRunning() {
+      return running;
+    },
     stop: async () => {
       stopped = true;
       if (timer) clearTimeout(timer);
-      await lockConn.end();
+      if (lockConn) await lockConn.end();
     },
   };
 }

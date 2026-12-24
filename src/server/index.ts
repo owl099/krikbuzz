@@ -37,7 +37,7 @@ const simulator = await startSimulator({
 });
 
 if (!simulator.isRunning) {
-  console.log('Simulator advisory lock held elsewhere; this process will not tick the demo match.');
+  console.log('Simulator advisory lock held elsewhere; retrying every 2s until it is free.');
 }
 
 await app.listen({ port, host: '0.0.0.0' });
