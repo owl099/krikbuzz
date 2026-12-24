@@ -139,6 +139,12 @@ export function decideOutcome(random: () => number = Math.random): Delivery {
   return { isLegal: true, extraType: null, batterRuns, extraRuns: 0, isWicket: false, wicketType: null };
 }
 
+export interface OverEnded {
+  round: number;
+  innings: number;
+  over: number;
+}
+
 /**
  * The single source of truth for match progression. Used both to advance the
  * live simulator and, on boot, to replay a round's saved balls back into the
@@ -148,7 +154,7 @@ export function decideOutcome(random: () => number = Math.random): Delivery {
 export function applyDelivery(
   state: MatchSimState,
   delivery: Delivery,
-): { state: MatchSimState; ball: NewBall } {
+): { state: MatchSimState; ball: NewBall; overEnded: OverEnded | null } {
   const current: InningsState = {
     ...state.current,
     outIndexes: new Set(state.current.outIndexes),
@@ -182,6 +188,7 @@ export function applyDelivery(
     current.nonStrikerIndex = tmp;
   }
 
+  let overCompleted = false;
   if (delivery.isLegal) {
     current.ballsInCurrentOver += 1;
     current.legalBalls += 1;
@@ -192,6 +199,7 @@ export function applyDelivery(
       current.currentBowler = null;
       current.ballsInCurrentOver = 0;
       current.overNumber += 1;
+      overCompleted = true;
 
       const tmp = current.strikerIndex;
       current.strikerIndex = current.nonStrikerIndex;
@@ -224,6 +232,11 @@ export function applyDelivery(
   const chaseDone = state.innings === 2 && state.target !== null && current.runs >= state.target;
   const inningsOver = allOut || oversDone || chaseDone;
 
+  // An over is scored when it completes normally (6th legal ball) or when
+  // the innings ends partway through it (all out / target chased mid-over).
+  const overEnded: OverEnded | null =
+    overCompleted || inningsOver ? { round: recordRound, innings: recordInnings, over } : null;
+
   let nextState: MatchSimState;
 
   if (!inningsOver) {
@@ -248,5 +261,5 @@ export function applyDelivery(
     );
   }
 
-  return { state: nextState, ball };
+  return { state: nextState, ball, overEnded };
 }
