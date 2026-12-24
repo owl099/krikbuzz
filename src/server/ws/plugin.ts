@@ -21,7 +21,11 @@ export async function registerWs(app: FastifyInstance, hub: WsHub) {
     let since: number | undefined;
     if (sinceRaw !== undefined) {
       const parsed = Number(sinceRaw);
-      since = Number.isFinite(parsed) ? parsed : undefined;
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        socket.close(1008, 'since must be a non-negative number');
+        return;
+      }
+      since = parsed;
     }
 
     void hub.handleConnection(socket, matchId, since);

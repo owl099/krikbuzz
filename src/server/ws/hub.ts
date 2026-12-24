@@ -50,14 +50,44 @@ export class WsHub {
     socket.on('close', () => this.unsubscribe(matchId, subscriber));
 
     await this.enqueue(subscriber, async () => {
-      if (since !== undefined) {
-        const rows = await this.fetchSince(matchId, since);
-        subscriber.lastSentSeq = since;
-        for (const row of rows) this.deliverOne(subscriber, row);
-      } else {
-        subscriber.lastSentSeq = await this.fetchMaxSeq(matchId);
+      try {
+        if (since !== undefined) {
+          const maxSeq = await this.fetchMaxSeq(matchId);
+          // A since newer than anything that exists is just clamped to
+          // "live from now" rather than treated as an error — a client
+          // can legitimately race ahead of a match that briefly has no
+          // new balls (or whose row got recreated at a lower seq, though
+          // seq never actually goes backwards in practice).
+          const effectiveSince = Math.min(since, maxSeq);
+          const rows = await this.fetchSince(matchId, effectiveSince);
+          subscriber.lastSentSeq = effectiveSince;
+          for (const row of rows) this.deliverOne(subscriber, row);
+        } else {
+          subscriber.lastSentSeq = await this.fetchMaxSeq(matchId);
+        }
+      } catch (err) {
+        // The first replay failed (e.g. the DB was unreachable) -- close
+        // rather than leave the socket open in an indeterminate state; the
+        // client's own reconnect logic picks it up from there.
+        if (socket.readyState === socket.OPEN) {
+          socket.close(1011, 'replay failed');
+        }
+        throw err;
       }
     });
+  }
+
+  /** Closes every currently connected subscriber, across all matches. Used
+   * on graceful shutdown so clients get a clean close (and reconnect to
+   * whatever instance takes over) instead of a dropped connection. */
+  closeAll(code = 1001, reason = 'server shutting down'): void {
+    for (const subs of this.subscribersByMatch.values()) {
+      for (const sub of subs) {
+        if (sub.socket.readyState === sub.socket.OPEN) {
+          sub.socket.close(code, reason);
+        }
+      }
+    }
   }
 
   broadcast(matchId: string, message: BallMessage) {

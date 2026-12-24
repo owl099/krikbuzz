@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeScorecard } from '../src/server/matches/scorecard.js';
+import { computeRequiredRunRate, computeScorecard } from '../src/server/matches/scorecard.js';
 
 function ball(
   seq: number,
@@ -67,5 +67,36 @@ describe('computeScorecard', () => {
     const inOrder = computeScorecard([ball(1, true, 1, 0), ball(2, true, 4, 0), ball(3, false, 0, 1)]);
     const shuffled = computeScorecard([ball(3, false, 0, 1), ball(1, true, 1, 0), ball(2, true, 4, 0)]);
     expect(shuffled).toEqual(inOrder);
+  });
+});
+
+describe('computeRequiredRunRate', () => {
+  const emptyCard = computeScorecard([]);
+
+  it('is null outside innings 2', () => {
+    const scorecard = computeScorecard([ball(1, true, 10, 0)]);
+    expect(computeRequiredRunRate({ innings: 1, oversLimit: 20, target: 150, scorecard })).toBeNull();
+  });
+
+  it('is null when there is no target yet', () => {
+    expect(computeRequiredRunRate({ innings: 2, oversLimit: 20, target: null, scorecard: emptyCard })).toBeNull();
+  });
+
+  it('is null once overs have run out', () => {
+    const scorecard = computeScorecard(Array.from({ length: 120 }, (_, i) => ball(i + 1, true, 1, 0)));
+    expect(computeRequiredRunRate({ innings: 2, oversLimit: 20, target: 200, scorecard })).toBeNull();
+  });
+
+  it('is 0 once the target has already been reached', () => {
+    const scorecard = computeScorecard([ball(1, true, 100, 0)]);
+    expect(computeRequiredRunRate({ innings: 2, oversLimit: 20, target: 50, scorecard })).toBe(0);
+  });
+
+  it('computes runs-needed per over remaining', () => {
+    // 60 legal balls bowled (10 overs, 60 runs so far), 60 balls (10 overs)
+    // remain; target 120 needs 60 more runs off those 60 balls -> RRR 6.0
+    const scorecard = computeScorecard(Array.from({ length: 60 }, (_, i) => ball(i + 1, true, 1, 0)));
+    const requiredRunRate = computeRequiredRunRate({ innings: 2, oversLimit: 20, target: 120, scorecard });
+    expect(requiredRunRate).toBeCloseTo(6.0, 10);
   });
 });

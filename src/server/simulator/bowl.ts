@@ -1,6 +1,6 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { balls, matches, predictions } from '../db/schema.js';
+import { balls, ballsArchive, matches, predictions } from '../db/schema.js';
 import type { BallRow } from '../matches/types.js';
 import { toBallMessage } from '../matches/types.js';
 import type { WsHub } from '../ws/hub.js';
@@ -11,6 +11,7 @@ import { applyDelivery } from './reducer.js';
 import { rebuildRoundState } from './rebuild.js';
 
 const LEADERBOARD_BROADCAST_LIMIT = 50;
+const KEEP_ROUNDS = 5;
 
 export class MatchNotFoundError extends Error {
   constructor(matchId: string) {
@@ -45,6 +46,8 @@ export async function bowlNextBall(opts: {
 
     if (opts.onLocked) await opts.onLocked();
 
+    const roundBefore = matchRow.round;
+
     // Only this round's balls — not the whole match's history.
     const roundBalls = await tx
       .select()
@@ -75,7 +78,7 @@ export async function bowlNextBall(opts: {
       await scoreOver(tx, matchId, overEnded);
     }
 
-    return { inserted, overEnded };
+    return { inserted, overEnded, roundStarted: nextState.round > roundBefore ? nextState.round : null };
   });
 
   // Save first, then send: the transaction above already committed by now.
@@ -86,6 +89,41 @@ export async function bowlNextBall(opts: {
     const leaderboard = await getLeaderboard(db, matchId);
     hub.broadcastLeaderboard(matchId, leaderboard.slice(0, LEADERBOARD_BROADCAST_LIMIT));
   }
+
+  // Outside the ball's own transaction, so archiving can never delay a
+  // ball: a new round starting is exactly when the previous rounds stop
+  // changing and become safe to move out of the hot table.
+  if (result.roundStarted !== null) {
+    await archiveOldRounds(db, matchId, result.roundStarted);
+  }
+}
+
+/**
+ * Keeps only the latest `KEEP_ROUNDS` rounds of a match in `balls`, moving
+ * anything older into `balls_archive`. Never touches the current round.
+ * `seq` is unaffected: it's always MAX(seq) over whatever remains in
+ * `balls`, and archiving only ever removes the oldest (lowest-seq) rows, so
+ * the running max never changes. Replay for a `since` older than anything
+ * left in `balls` just naturally returns everything remaining, i.e. starts
+ * from the oldest kept ball.
+ */
+async function archiveOldRounds(db: Db, matchId: string, newRound: number): Promise<void> {
+  const keepFromRound = newRound - (KEEP_ROUNDS - 1);
+  if (keepFromRound <= 0) return;
+
+  await db.transaction(async (tx) => {
+    const toArchive = await tx
+      .select()
+      .from(balls)
+      .where(and(eq(balls.matchId, matchId), lt(balls.round, keepFromRound)));
+    if (toArchive.length === 0) return;
+
+    await tx
+      .insert(ballsArchive)
+      .values(toArchive.map((row) => ({ ...row })))
+      .onConflictDoNothing({ target: [ballsArchive.matchId, ballsArchive.seq] });
+    await tx.delete(balls).where(and(eq(balls.matchId, matchId), lt(balls.round, keepFromRound)));
+  });
 }
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -126,18 +164,45 @@ async function scoreOver(tx: Tx, matchId: string, overEnded: OverEnded): Promise
   `);
 }
 
+/**
+ * Creates the match row on its very first boot. If it already exists but
+ * was saved with a different `oversLimit` than the current config (e.g.
+ * the demo match's length changed between deploys), updates it and starts
+ * a fresh round under the new limit — continuing a round partway through
+ * under a since-changed overs limit would be inconsistent, and the old
+ * round's balls stay right where they are, to be archived in time like any
+ * other old round.
+ */
 export async function ensureMatchRow(db: Db, matchId: string, config: MatchConfig): Promise<void> {
-  await db
-    .insert(matches)
-    .values({
-      id: matchId,
-      teamA: config.teamA.name,
-      teamB: config.teamB.name,
-      oversLimit: config.oversLimit,
-      status: 'live',
-      innings: 1,
-      target: null,
-      round: 0,
-    })
-    .onConflictDoNothing({ target: matches.id });
+  const existing = await db.query.matches.findFirst({ where: eq(matches.id, matchId) });
+
+  if (!existing) {
+    await db
+      .insert(matches)
+      .values({
+        id: matchId,
+        teamA: config.teamA.name,
+        teamB: config.teamB.name,
+        oversLimit: config.oversLimit,
+        status: 'live',
+        innings: 1,
+        target: null,
+        round: 0,
+      })
+      .onConflictDoNothing({ target: matches.id });
+    return;
+  }
+
+  if (existing.oversLimit !== config.oversLimit) {
+    await db
+      .update(matches)
+      .set({
+        oversLimit: config.oversLimit,
+        innings: 1,
+        target: null,
+        round: existing.round + 1,
+        status: 'live',
+      })
+      .where(eq(matches.id, matchId));
+  }
 }

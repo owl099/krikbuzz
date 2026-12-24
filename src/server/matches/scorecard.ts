@@ -50,3 +50,25 @@ export function computeScorecard(balls: BallLike[]): Scorecard {
     runRate,
   };
 }
+
+/**
+ * Required run rate for innings 2 only: null outside innings 2, once the
+ * target's already been reached (nothing left to chase), or once overs run
+ * out (nothing left to chase it with).
+ */
+export function computeRequiredRunRate(opts: {
+  innings: number;
+  oversLimit: number;
+  target: number | null;
+  scorecard: Scorecard;
+}): number | null {
+  if (opts.innings !== 2 || opts.target === null) return null;
+
+  const ballsRemaining = opts.oversLimit * 6 - opts.scorecard.legalBalls;
+  if (ballsRemaining <= 0) return null;
+
+  const runsNeeded = opts.target - opts.scorecard.runs;
+  if (runsNeeded <= 0) return 0;
+
+  return (runsNeeded * 6) / ballsRemaining;
+}

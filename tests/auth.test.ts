@@ -124,4 +124,26 @@ describe('auth: signup, login, roles', () => {
     expect(dbUser?.role).toBe('fan');
     expect(admin.role).toBe('admin');
   });
+
+  it('issues tokens that expire, and rejects an expired one with 401', async () => {
+    const signup = await app.inject({
+      method: 'POST',
+      url: '/api/auth/signup',
+      payload: { email: 'expiry@example.com', password: 'hunter22', name: 'Expiry Test' },
+    });
+    const { user } = signup.json();
+
+    const expiredToken = app.jwt.sign(
+      { sub: user.id, email: user.email, name: user.name, role: user.role },
+      { expiresIn: '1ms' },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/admin/ping',
+      headers: { authorization: `Bearer ${expiredToken}` },
+    });
+    expect(res.statusCode).toBe(401);
+  });
 });

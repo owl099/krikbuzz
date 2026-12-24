@@ -333,13 +333,42 @@ describe('predictions, leaderboard and simulate routes', () => {
     });
   });
 
-  describe('GET /api/matches openOver field', () => {
-    it('reports over 1 of innings 1 open before any ball, and 404 is not involved', async () => {
+  describe('GET /api/matches openOver and score fields', () => {
+    it('reports over 1 of innings 1 open and a zeroed score before any ball', async () => {
       const res = await app.inject({ method: 'GET', url: '/api/matches' });
       expect(res.statusCode).toBe(200);
       const { matches: rows } = res.json();
       const predMatch = rows.find((m: any) => m.id === PRED_MATCH);
       expect(predMatch.openOver).toEqual({ round: 0, innings: 1, over: 1, ballsToLock: 0 });
+      expect(predMatch.score).toEqual({
+        runs: 0,
+        wickets: 0,
+        overs: '0.0',
+        runRate: 0,
+        target: null,
+        requiredRunRate: null,
+      });
+    });
+
+    it('reflects real runs/wickets/overs after balls are bowled', async () => {
+      await ensureMatchRow(db, SCORE_MATCH, scoringConfig);
+      for (let i = 0; i < 3; i++) {
+        await bowlNextBall({ db, hub, matchId: SCORE_MATCH, config: scoringConfig });
+      }
+
+      const res = await app.inject({ method: 'GET', url: '/api/matches' });
+      const { matches: rows } = res.json();
+      const scoreMatch = rows.find((m: any) => m.id === SCORE_MATCH);
+
+      const liveBalls = await db
+        .select()
+        .from(balls)
+        .where(and(eq(balls.matchId, SCORE_MATCH), eq(balls.round, 0), eq(balls.innings, 1)));
+      const expectedRuns = liveBalls.reduce((sum, b) => sum + b.batterRuns + b.extraRuns, 0);
+
+      expect(scoreMatch.score.runs).toBe(expectedRuns);
+      expect(scoreMatch.score.target).toBeNull(); // innings 1, no target yet
+      expect(scoreMatch.score.requiredRunRate).toBeNull(); // not innings 2
     });
   });
 });

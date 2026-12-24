@@ -57,6 +57,39 @@ export const balls = pgTable(
   }),
 );
 
+// Same shape as `balls`, minus the FK to `matches` (an archived round can
+// outlive nothing in particular — it's just cold storage) plus `archivedAt`.
+// Rows move here from `balls` once their round falls outside the latest 5
+// kept rounds; see `archiveOldRounds` in simulator/bowl.ts.
+export const ballsArchive = pgTable(
+  'balls_archive',
+  {
+    id: uuid('id').primaryKey(),
+    matchId: text('match_id').notNull(),
+    round: integer('round').notNull(),
+    seq: integer('seq').notNull(),
+    innings: integer('innings').notNull(),
+    over: integer('over').notNull(),
+    ballInOver: integer('ball_in_over').notNull(),
+    isLegal: boolean('is_legal').notNull(),
+    extraType: text('extra_type'),
+    batterRuns: integer('batter_runs').notNull().default(0),
+    extraRuns: integer('extra_runs').notNull().default(0),
+    isWicket: boolean('is_wicket').notNull().default(false),
+    wicketType: text('wicket_type'),
+    dismissedPlayer: text('dismissed_player'),
+    batsman: text('batsman').notNull(),
+    bowler: text('bowler').notNull(),
+    nonStriker: text('non_striker').notNull(),
+    commentary: text('commentary'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    matchSeqUnique: uniqueIndex('balls_archive_match_seq_unique').on(table.matchId, table.seq),
+  }),
+);
+
 export const predictions = pgTable(
   'predictions',
   {

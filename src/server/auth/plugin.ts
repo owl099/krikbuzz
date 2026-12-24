@@ -26,7 +26,7 @@ declare module 'fastify' {
 }
 
 export const authPlugin = fp(async (app: FastifyInstance, opts: { secret: string }) => {
-  await app.register(jwt, { secret: opts.secret });
+  await app.register(jwt, { secret: opts.secret, sign: { expiresIn: '7d' } });
 
   app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
     try {

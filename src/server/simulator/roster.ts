@@ -24,7 +24,7 @@ export const KOCHI: TeamRoster = {
 
 export const DEMO_MATCH_CONFIG = {
   matchId: 'demo',
-  oversLimit: 5,
+  oversLimit: 20,
   teamA: JAIPUR,
   teamB: KOCHI,
 };

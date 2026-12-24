@@ -7,12 +7,13 @@ import { WsHub } from './ws/hub.js';
 import { toBallMessage, type BallRow } from './matches/types.js';
 import { startSimulator } from './simulator/runner.js';
 import { DEMO_MATCH_CONFIG } from './simulator/roster.js';
+import { requireJwtSecret } from './env.js';
+import { gracefulShutdown } from './shutdown.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL is required');
 
-const jwtSecret = process.env.JWT_SECRET;
-if (!jwtSecret) throw new Error('JWT_SECRET is required');
+const jwtSecret = requireJwtSecret(process.env.JWT_SECRET);
 
 const port = Number(process.env.PORT ?? 3000);
 
@@ -60,7 +61,7 @@ await app.listen({ port, host: '0.0.0.0' });
 console.log(`krikbuzz-live listening on :${port}`);
 
 process.on('SIGTERM', async () => {
-  await simulator.stop();
-  await app.close();
+  console.log('SIGTERM received, shutting down gracefully...');
+  await gracefulShutdown({ simulator, hub, app });
   process.exit(0);
 });

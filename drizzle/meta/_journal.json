@@ -8,6 +8,13 @@
       "when": 1798049427966,
       "tag": "0000_careless_fenris",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798108866948,
+      "tag": "0001_smooth_triathlon",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import type { Db } from '../db/client.js';
 import { balls, matches } from '../db/schema.js';
 import { toBallMessage } from './types.js';
 import { computeOpenOver } from './predictions.js';
+import { computeRequiredRunRate, computeScorecard } from './scorecard.js';
 
 interface BallsQuery {
   since?: string;
@@ -12,16 +13,36 @@ interface BallsQuery {
 export function registerMatchesRoutes(app: FastifyInstance, db: Db) {
   app.get('/api/matches', async () => {
     const rows = await db.select().from(matches);
-    const withOpenOver = await Promise.all(
+    const withScoreAndOpenOver = await Promise.all(
       rows.map(async (match) => {
         const inningsBalls = await db
-          .select({ over: balls.over, isLegal: balls.isLegal })
+          .select({ seq: balls.seq, over: balls.over, isLegal: balls.isLegal, batterRuns: balls.batterRuns, extraRuns: balls.extraRuns, isWicket: balls.isWicket })
           .from(balls)
           .where(and(eq(balls.matchId, match.id), eq(balls.round, match.round), eq(balls.innings, match.innings)));
-        return { ...match, openOver: computeOpenOver(match, inningsBalls) };
+
+        const scorecard = computeScorecard(inningsBalls);
+        const requiredRunRate = computeRequiredRunRate({
+          innings: match.innings,
+          oversLimit: match.oversLimit,
+          target: match.target,
+          scorecard,
+        });
+
+        return {
+          ...match,
+          openOver: computeOpenOver(match, inningsBalls),
+          score: {
+            runs: scorecard.runs,
+            wickets: scorecard.wickets,
+            overs: scorecard.oversDisplay,
+            runRate: scorecard.runRate,
+            target: match.target,
+            requiredRunRate,
+          },
+        };
       }),
     );
-    return { matches: withOpenOver };
+    return { matches: withScoreAndOpenOver };
   });
 
   app.get<{ Params: { id: string }; Querystring: BallsQuery }>(
