@@ -2,7 +2,7 @@ import { describe, expect, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { WsHub } from '../src/server/ws/hub.js';
 import { balls, matches } from '../src/server/db/schema.js';
-import { toBallMessage, type BallRow } from '../src/server/matches/types.js';
+import { toBallMessage, type BallRow } from '../src/shared/types.js';
 import { getTestDb, truncateAll } from './setup/db.js';
 import { FakeSocket } from './fixtures/fake-socket.js';
 

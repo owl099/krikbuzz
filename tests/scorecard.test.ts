@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeRequiredRunRate, computeScorecard } from '../src/server/matches/scorecard.js';
+import { computeChaseStatus, computeRequiredRunRate, computeScorecard } from '../src/shared/scorecard.js';
 
 function ball(
   seq: number,
@@ -98,5 +98,37 @@ describe('computeRequiredRunRate', () => {
     const scorecard = computeScorecard(Array.from({ length: 60 }, (_, i) => ball(i + 1, true, 1, 0)));
     const requiredRunRate = computeRequiredRunRate({ innings: 2, oversLimit: 20, target: 120, scorecard });
     expect(requiredRunRate).toBeCloseTo(6.0, 10);
+  });
+});
+
+describe('computeChaseStatus', () => {
+  const emptyCard = computeScorecard([]);
+
+  it('is null outside innings 2', () => {
+    const scorecard = computeScorecard([ball(1, true, 10, 0)]);
+    expect(computeChaseStatus({ innings: 1, oversLimit: 20, target: 150, scorecard })).toBeNull();
+  });
+
+  it('is null when there is no target yet', () => {
+    expect(computeChaseStatus({ innings: 2, oversLimit: 20, target: null, scorecard: emptyCard })).toBeNull();
+  });
+
+  it('is null once overs have run out', () => {
+    const scorecard = computeScorecard(Array.from({ length: 120 }, (_, i) => ball(i + 1, true, 1, 0)));
+    expect(computeChaseStatus({ innings: 2, oversLimit: 20, target: 200, scorecard })).toBeNull();
+  });
+
+  it('is null once the target has already been reached (nothing left to chase)', () => {
+    const scorecard = computeScorecard([ball(1, true, 100, 0)]);
+    expect(computeChaseStatus({ innings: 2, oversLimit: 20, target: 50, scorecard })).toBeNull();
+  });
+
+  it('reports runs needed and balls remaining mid-chase', () => {
+    // 18 legal balls bowled (3 overs) for 25 runs; 102 balls remain; target 150 needs 125 more.
+    const scorecard = computeScorecard(
+      Array.from({ length: 18 }, (_, i) => ball(i + 1, true, i % 2 === 0 ? 2 : 1, 0)),
+    );
+    const status = computeChaseStatus({ innings: 2, oversLimit: 20, target: 150, scorecard });
+    expect(status).toEqual({ runsNeeded: 150 - scorecard.runs, ballsRemaining: 120 - 18 });
   });
 });

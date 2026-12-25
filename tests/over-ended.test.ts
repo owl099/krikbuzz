@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelivery, createInitialMatchState } from '../src/server/simulator/reducer.js';
+import { applyDelivery, createInitialMatchState } from '../src/shared/reducer.js';
 import { legal, testConfig, wicket } from './fixtures/roster.js';
 
 describe('overEnded: when a ball closes out an over for scoring', () => {

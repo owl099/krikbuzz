@@ -1,4 +1,4 @@
-import type { BallMessage } from '../../src/server/matches/types.js';
+import type { BallMessage } from '../../src/shared/types.js';
 
 export function ballMessage(seq: number, overrides: Partial<BallMessage> = {}): BallMessage {
   return {

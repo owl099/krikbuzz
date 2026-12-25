@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelivery, createInitialMatchState } from '../src/server/simulator/reducer.js';
+import { applyDelivery, createInitialMatchState } from '../src/shared/reducer.js';
 import { legal, testConfig } from './fixtures/roster.js';
 
 describe('seq keeps climbing across round boundaries', () => {

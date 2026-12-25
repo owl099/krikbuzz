@@ -16,6 +16,13 @@ export interface Scorecard {
   runRate: number;
 }
 
+/** "completed.remainder" over notation (e.g. 14 legal balls -> "2.2"), shared by the whole-innings scorecard and any single bowler's figures. */
+export function formatOvers(legalBalls: number): { completedOvers: number; ballsInCurrentOver: number; display: string } {
+  const completedOvers = Math.floor(legalBalls / 6);
+  const ballsInCurrentOver = legalBalls % 6;
+  return { completedOvers, ballsInCurrentOver, display: `${completedOvers}.${ballsInCurrentOver}` };
+}
+
 /**
  * Pure scorecard math. Deliberately ignores the stored `over`/`ballInOver`
  * columns and derives everything from the ordered ball sequence, so the
@@ -35,8 +42,7 @@ export function computeScorecard(balls: BallLike[]): Scorecard {
     if (ball.isLegal) legalBalls += 1;
   }
 
-  const completedOvers = Math.floor(legalBalls / 6);
-  const ballsInCurrentOver = legalBalls % 6;
+  const { completedOvers, ballsInCurrentOver, display } = formatOvers(legalBalls);
   const oversFaced = legalBalls / 6;
   const runRate = oversFaced > 0 ? runs / oversFaced : 0;
 
@@ -46,7 +52,7 @@ export function computeScorecard(balls: BallLike[]): Scorecard {
     legalBalls,
     completedOvers,
     ballsInCurrentOver,
-    oversDisplay: `${completedOvers}.${ballsInCurrentOver}`,
+    oversDisplay: display,
     runRate,
   };
 }
@@ -71,4 +77,26 @@ export function computeRequiredRunRate(opts: {
   if (runsNeeded <= 0) return 0;
 
   return (runsNeeded * 6) / ballsRemaining;
+}
+
+/**
+ * "27 needed off 21 balls" -- innings 2 only, null once the target's
+ * already been reached or the overs have run out (nothing left to chase,
+ * or to chase it with).
+ */
+export function computeChaseStatus(opts: {
+  innings: number;
+  oversLimit: number;
+  target: number | null;
+  scorecard: Scorecard;
+}): { runsNeeded: number; ballsRemaining: number } | null {
+  if (opts.innings !== 2 || opts.target === null) return null;
+
+  const ballsRemaining = opts.oversLimit * 6 - opts.scorecard.legalBalls;
+  if (ballsRemaining <= 0) return null;
+
+  const runsNeeded = opts.target - opts.scorecard.runs;
+  if (runsNeeded <= 0) return null;
+
+  return { runsNeeded, ballsRemaining };
 }

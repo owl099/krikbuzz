@@ -1,7 +1,7 @@
 import postgres from 'postgres';
 import type { Db } from '../db/client.js';
 import type { WsHub } from '../ws/hub.js';
-import type { MatchConfig } from './reducer.js';
+import type { MatchConfig } from '../../shared/reducer.js';
 import { bowlNextBall, ensureMatchRow } from './bowl.js';
 
 const TICK_MS = 2500;

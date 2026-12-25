@@ -1,5 +1,5 @@
-import type { TeamRoster } from '../../src/server/simulator/roster.js';
-import type { MatchConfig } from '../../src/server/simulator/reducer.js';
+import type { TeamRoster } from '../../src/shared/roster.js';
+import type { MatchConfig } from '../../src/shared/reducer.js';
 
 // Small, deterministic rosters for reducer tests: 3 batters (so "all out" is
 // reachable in 2 wickets) and 2 bowlers (enough to satisfy the "no two overs

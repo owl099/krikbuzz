@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelivery, createInitialMatchState } from '../src/server/simulator/reducer.js';
+import { applyDelivery, createInitialMatchState } from '../src/shared/reducer.js';
 import { legal, TEAM_A, TEAM_B, testConfig, wicket } from './fixtures/roster.js';
 
 describe('innings 2 ends on target reached', () => {

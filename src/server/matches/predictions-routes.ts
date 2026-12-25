@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import type { WsHub } from '../ws/hub.js';
 import { balls, matches, predictions } from '../db/schema.js';
-import { computeOpenOver, isBucket, type Bucket } from './predictions.js';
+import { computeOpenOver, isBucket, type Bucket } from '../../shared/predictions.js';
 import { getLeaderboard } from './leaderboard.js';
 import { bowlNextBall, MatchNotFoundError } from '../simulator/bowl.js';
-import type { MatchConfig } from '../simulator/reducer.js';
+import type { MatchConfig } from '../../shared/reducer.js';
 
 interface PredictionBody {
   innings?: unknown;
@@ -99,6 +99,35 @@ export function registerPredictionsRoutes(
     const entries = await getLeaderboard(db, id);
     return { entries };
   });
+
+  // Current AND next round: the final-over-rush lets a fan predict ahead
+  // into the next round before matches.round has actually flipped over to
+  // it (computeOpenOver returns round+1 for that pick, so it's inserted
+  // under round+1 while the match row still says the old round). Without
+  // including next round here too, that pick would briefly vanish from
+  // "mine" until the round actually rolls over.
+  app.get<{ Params: { id: string } }>(
+    '/api/matches/:id/predictions/mine',
+    { preHandler: app.authenticate },
+    async (request, reply) => {
+      const { id } = request.params;
+      const match = await db.query.matches.findFirst({ where: eq(matches.id, id) });
+      if (!match) return reply.code(404).send({ error: 'Match not found' });
+
+      const rows = await db
+        .select({ round: predictions.round, innings: predictions.innings, over: predictions.over, bucket: predictions.bucket, points: predictions.points })
+        .from(predictions)
+        .where(
+          and(
+            eq(predictions.matchId, id),
+            eq(predictions.userId, request.user.sub),
+            inArray(predictions.round, [match.round, match.round + 1]),
+          ),
+        );
+
+      return { picks: rows.map((row) => ({ ...row, bucket: row.bucket as Bucket })) };
+    },
+  );
 
   app.post<{ Params: { id: string } }>(
     '/api/matches/:id/simulate',

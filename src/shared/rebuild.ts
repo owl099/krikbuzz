@@ -1,6 +1,6 @@
 import type { ExtraType, MatchConfig, MatchSimState, WicketType } from './reducer.js';
 import { applyDelivery, createInitialMatchState } from './reducer.js';
-import type { BallRow } from '../matches/types.js';
+import type { BallRow } from './types.js';
 
 /**
  * Reconstructs this round's live match state (strike, bowler quotas,

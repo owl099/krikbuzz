@@ -6,7 +6,7 @@ import { registerMatchesRoutes } from './matches/routes.js';
 import { registerPredictionsRoutes } from './matches/predictions-routes.js';
 import { registerWs } from './ws/plugin.js';
 import type { WsHub } from './ws/hub.js';
-import type { MatchConfig } from './simulator/reducer.js';
+import type { MatchConfig } from '../shared/reducer.js';
 
 export async function buildApp(opts: {
   db: Db;

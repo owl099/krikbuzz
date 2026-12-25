@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelivery, createInitialMatchState, type NewBall } from '../src/server/simulator/reducer.js';
-import { rebuildRoundState } from '../src/server/simulator/rebuild.js';
-import type { BallRow } from '../src/server/matches/types.js';
+import { applyDelivery, createInitialMatchState, type NewBall } from '../src/shared/reducer.js';
+import { rebuildRoundState } from '../src/shared/rebuild.js';
+import type { BallRow } from '../src/shared/types.js';
 import { legal, testConfig, wicket, wide } from './fixtures/roster.js';
 
 function toBallRow(ball: NewBall): BallRow {

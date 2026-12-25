@@ -28,3 +28,15 @@ export const DEMO_MATCH_CONFIG = {
   teamA: JAIPUR,
   teamB: KOCHI,
 };
+
+/**
+ * Which team a player belongs to. Needed because which team is *batting*
+ * alternates every round (the reducer swaps `battingTeam`/`bowlingTeam` on
+ * each new round) but `matches.teamA`/`teamB` are fixed labels set once at
+ * creation -- so "who's chasing" is resolved from the roster, not the DB row.
+ */
+export function teamNameForPlayer(playerName: string, teamA: TeamRoster, teamB: TeamRoster): string | null {
+  if (teamA.battingOrder.includes(playerName)) return teamA.name;
+  if (teamB.battingOrder.includes(playerName)) return teamB.name;
+  return null;
+}

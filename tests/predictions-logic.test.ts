@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucketFor, computeOpenOver, pointsFor, type Bucket } from '../src/server/matches/predictions.js';
+import { bucketFor, computeOpenOver, pointsFor, type Bucket } from '../src/shared/predictions.js';
 
 const BUCKETS: Bucket[] = ['0-5', '6-10', '11+'];
 
@@ -86,5 +86,22 @@ describe('computeOpenOver', () => {
     const balls = [{ over: 4, isLegal: true }, { over: 4, isLegal: true }];
     const open = computeOpenOver({ round: 2, innings: 2, oversLimit: 5 }, balls);
     expect(open).toEqual({ round: 3, innings: 1, over: 1, ballsToLock: 4 });
+  });
+
+  // An innings can also end EARLY (all out, or -- innings 2 only -- target
+  // reached) well before the overs limit, with no "last over" rush at all.
+  // bowlNextBall updates matches.round/innings atomically with the ball
+  // that ends the innings, so by the time this is called again the caller
+  // already passes the NEW round/innings with an empty ball list for it --
+  // computeOpenOver doesn't need to know *why* the innings ended, only that
+  // no balls exist yet for whatever innings/round is now current.
+  it('innings 1 ending early (all out) opens innings 2 over 1 immediately, same as ending on overs', () => {
+    const open = computeOpenOver({ round: 2, innings: 2, oversLimit: 5 }, []);
+    expect(open).toEqual({ round: 2, innings: 2, over: 1, ballsToLock: 0 });
+  });
+
+  it('innings 2 ending early (target reached, or all out) opens the next round\'s over 1 immediately', () => {
+    const open = computeOpenOver({ round: 3, innings: 1, oversLimit: 5 }, []);
+    expect(open).toEqual({ round: 3, innings: 1, over: 1, ballsToLock: 0 });
   });
 });

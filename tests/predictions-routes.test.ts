@@ -4,14 +4,14 @@ import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { buildApp } from '../src/server/app.js';
 import { WsHub } from '../src/server/ws/hub.js';
 import { balls, matches, predictions, users } from '../src/server/db/schema.js';
-import { toBallMessage, type BallRow } from '../src/server/matches/types.js';
+import { toBallMessage, type BallRow } from '../src/shared/types.js';
 import { hashPassword } from '../src/server/auth/password.js';
 import { ensureMatchRow, bowlNextBall } from '../src/server/simulator/bowl.js';
-import { JAIPUR, KOCHI } from '../src/server/simulator/roster.js';
-import { bucketFor, pointsFor, type Bucket } from '../src/server/matches/predictions.js';
+import { JAIPUR, KOCHI } from '../src/shared/roster.js';
+import { bucketFor, pointsFor, type Bucket } from '../src/shared/predictions.js';
 import { getTestDb, truncateAll } from './setup/db.js';
 import { testConfig } from './fixtures/roster.js';
-import type { MatchConfig } from '../src/server/simulator/reducer.js';
+import type { MatchConfig } from '../src/shared/reducer.js';
 
 const PRED_MATCH = 'pred-match';
 const SCORE_MATCH = 'scoring-match';
@@ -369,6 +369,151 @@ describe('predictions, leaderboard and simulate routes', () => {
       expect(scoreMatch.score.runs).toBe(expectedRuns);
       expect(scoreMatch.score.target).toBeNull(); // innings 1, no target yet
       expect(scoreMatch.score.requiredRunRate).toBeNull(); // not innings 2
+    });
+
+    it('reports roundStartSeq (null before any ball, then the round\'s first seq) and lastSeq', async () => {
+      const before = await app.inject({ method: 'GET', url: '/api/matches' });
+      const predBefore = before.json().matches.find((m: any) => m.id === PRED_MATCH);
+      expect(predBefore.roundStartSeq).toBeNull();
+      expect(predBefore.lastSeq).toBe(0);
+
+      for (let i = 0; i < 3; i++) {
+        await bowlNextBall({ db, hub, matchId: PRED_MATCH, config });
+      }
+
+      const after = await app.inject({ method: 'GET', url: '/api/matches' });
+      const predAfter = after.json().matches.find((m: any) => m.id === PRED_MATCH);
+      const liveBalls = await db.select().from(balls).where(eq(balls.matchId, PRED_MATCH));
+      const seqs = liveBalls.map((b) => b.seq);
+      expect(predAfter.roundStartSeq).toBe(Math.min(...seqs));
+      expect(predAfter.lastSeq).toBe(Math.max(...seqs));
+    });
+
+    it('an innings ending early (all out, well before the overs limit) opens innings 2 over 1 immediately -- same as the server\'s own transition, not just the pure function', async () => {
+      // TEAM_A/TEAM_B (via `config`/testConfig) are 3-a-side, so 2 wickets
+      // is all out. Inserted directly rather than via bowlNextBall so the
+      // scenario is deterministic instead of waiting on random wickets.
+      const wicketBall = (seq: number) => ({
+        matchId: PRED_MATCH,
+        round: 0,
+        seq,
+        innings: 1,
+        over: 0,
+        ballInOver: seq,
+        isLegal: true,
+        extraType: null,
+        batterRuns: 0,
+        extraRuns: 0,
+        isWicket: true,
+        wicketType: 'bowled',
+        dismissedPlayer: 'A1',
+        batsman: 'A1',
+        bowler: 'A-bowl1',
+        nonStriker: 'A2',
+        commentary: null,
+      });
+      await db.insert(balls).values([wicketBall(1), wicketBall(2)]);
+      // Mirrors what bowlNextBall's own transaction does atomically with
+      // the ball that ends the innings: the match row flips immediately.
+      await db.update(matches).set({ innings: 2, target: 1 }).where(eq(matches.id, PRED_MATCH));
+
+      const res = await app.inject({ method: 'GET', url: '/api/matches' });
+      const predMatch = res.json().matches.find((m: any) => m.id === PRED_MATCH);
+      expect(predMatch.openOver).toEqual({ round: 0, innings: 2, over: 1, ballsToLock: 0 });
+
+      const token = await signupFan('early-end@test.com');
+      const predictRes = await app.inject({
+        method: 'POST',
+        url: `/api/matches/${PRED_MATCH}/predictions`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { innings: 2, over: 1, bucket: '0-5' },
+      });
+      expect(predictRes.statusCode).toBe(201); // innings 2 over 1 really is open, not locked
+    });
+  });
+
+  describe('GET /api/matches/:id/predictions/mine', () => {
+    it('401s with no token', async () => {
+      const res = await app.inject({ method: 'GET', url: `/api/matches/${PRED_MATCH}/predictions/mine` });
+      expect(res.statusCode).toBe(401);
+    });
+
+    it('404s for an unknown match', async () => {
+      const token = await signupFan('mine-404@test.com');
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/matches/${UNKNOWN_MATCH}/predictions/mine`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(res.statusCode).toBe(404);
+    });
+
+    it('is empty when the fan has no picks yet', async () => {
+      const token = await signupFan('mine-empty@test.com');
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/matches/${PRED_MATCH}/predictions/mine`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(res.json()).toEqual({ picks: [] });
+    });
+
+    it('returns a saved pick, and keeps showing it after the round rolls over (final-over-rush pick survives a refresh)', async () => {
+      const token = await signupFan('mine-rush@test.com');
+
+      // Set up the innings-2 final-over-rush state directly: over 19 of a
+      // 20-over innings 2 has started, so the open over is already the
+      // NEXT round's innings-1-over-1 -- while matches.round is still 0.
+      await db.update(matches).set({ innings: 2, target: 50 }).where(eq(matches.id, PRED_MATCH));
+      await db.insert(balls).values({
+        matchId: PRED_MATCH, round: 0, seq: 1, innings: 2, over: 19, ballInOver: 1,
+        isLegal: true, extraType: null, batterRuns: 1, extraRuns: 0, isWicket: false,
+        wicketType: null, dismissedPlayer: null, batsman: 'B1', bowler: 'A-bowl1', nonStriker: 'B2', commentary: null,
+      });
+
+      const predictRes = await app.inject({
+        method: 'POST',
+        url: `/api/matches/${PRED_MATCH}/predictions`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { innings: 1, over: 1, bucket: '11+' }, // next round's over 1, opened early
+      });
+      expect(predictRes.statusCode).toBe(201);
+      expect(predictRes.json().round).toBe(1); // stored under round+1, while matches.round is still 0
+
+      const beforeRollover = await app.inject({
+        method: 'GET',
+        url: `/api/matches/${PRED_MATCH}/predictions/mine`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(beforeRollover.json().picks).toEqual([{ round: 1, innings: 1, over: 1, bucket: '11+', points: null }]);
+
+      // The round actually rolls over now (mirrors the real transition).
+      await db.update(matches).set({ round: 1, innings: 1, target: null }).where(eq(matches.id, PRED_MATCH));
+
+      const afterRollover = await app.inject({
+        method: 'GET',
+        url: `/api/matches/${PRED_MATCH}/predictions/mine`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(afterRollover.json().picks).toEqual([{ round: 1, innings: 1, over: 1, bucket: '11+', points: null }]);
+    });
+
+    it('never shows another fan\'s picks', async () => {
+      const tokenA = await signupFan('mine-a@test.com');
+      const tokenB = await signupFan('mine-b@test.com');
+      await app.inject({
+        method: 'POST',
+        url: `/api/matches/${PRED_MATCH}/predictions`,
+        headers: { authorization: `Bearer ${tokenA}` },
+        payload: { innings: 1, over: 1, bucket: '0-5' },
+      });
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/matches/${PRED_MATCH}/predictions/mine`,
+        headers: { authorization: `Bearer ${tokenB}` },
+      });
+      expect(res.json()).toEqual({ picks: [] });
     });
   });
 });

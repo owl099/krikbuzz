@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import type { BallMessage } from '../matches/types.js';
+import type { BallMessage } from '../../shared/types.js';
 import type { LeaderboardEntry } from '../matches/leaderboard.js';
 
 interface Subscriber {

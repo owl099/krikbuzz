@@ -1,10 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { balls, matches } from '../db/schema.js';
-import { toBallMessage } from './types.js';
-import { computeOpenOver } from './predictions.js';
-import { computeRequiredRunRate, computeScorecard } from './scorecard.js';
+import { toBallMessage } from '../../shared/types.js';
+import { computeOpenOver } from '../../shared/predictions.js';
+import { computeRequiredRunRate, computeScorecard } from '../../shared/scorecard.js';
 
 interface BallsQuery {
   since?: string;
@@ -28,8 +28,26 @@ export function registerMatchesRoutes(app: FastifyInstance, db: Db) {
           scorecard,
         });
 
+        // Lets the client load exactly this round's balls (since =
+        // roundStartSeq - 1) instead of the whole match's history.
+        const [roundStartRow] = await db
+          .select({ roundStartSeq: sql<number | null>`min(${balls.seq})::int` })
+          .from(balls)
+          .where(and(eq(balls.matchId, match.id), eq(balls.round, match.round)));
+
+        // The match's current max seq, regardless of round -- so the client
+        // can always open the WS with since=lastSeq (even before this
+        // round's first ball exists), closing the gap between this
+        // response and the WS actually connecting.
+        const [lastSeqRow] = await db
+          .select({ lastSeq: sql<number>`coalesce(max(${balls.seq}), 0)::int` })
+          .from(balls)
+          .where(eq(balls.matchId, match.id));
+
         return {
           ...match,
+          roundStartSeq: roundStartRow?.roundStartSeq ?? null,
+          lastSeq: lastSeqRow?.lastSeq ?? 0,
           openOver: computeOpenOver(match, inningsBalls),
           score: {
             runs: scorecard.runs,

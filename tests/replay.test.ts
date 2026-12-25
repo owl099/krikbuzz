@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { WsHub } from '../src/server/ws/hub.js';
 import { buildApp } from '../src/server/app.js';
 import { matches, balls } from '../src/server/db/schema.js';
-import { toBallMessage, type BallRow } from '../src/server/matches/types.js';
+import { toBallMessage, type BallRow } from '../src/shared/types.js';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { getTestDb, truncateAll } from './setup/db.js';
 import { FakeSocket } from './fixtures/fake-socket.js';

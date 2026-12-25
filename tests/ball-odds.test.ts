@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelivery, createInitialMatchState, decideOutcome } from '../src/server/simulator/reducer.js';
-import { DEMO_MATCH_CONFIG } from '../src/server/simulator/roster.js';
-import { bucketFor, type Bucket } from '../src/server/matches/predictions.js';
+import { applyDelivery, createInitialMatchState, decideOutcome } from '../src/shared/reducer.js';
+import { DEMO_MATCH_CONFIG } from '../src/shared/roster.js';
+import { bucketFor, type Bucket } from '../src/shared/predictions.js';
 
 // Deterministic PRNG so this test's numbers never flake.
 function mulberry32(seed: number): () => number {
