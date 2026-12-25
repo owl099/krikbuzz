@@ -5,6 +5,7 @@ import { registerAuthRoutes } from './auth/routes.js';
 import { registerMatchesRoutes } from './matches/routes.js';
 import { registerPredictionsRoutes } from './matches/predictions-routes.js';
 import { registerWs } from './ws/plugin.js';
+import { registerWebStatic } from './web-static.js';
 import type { WsHub } from './ws/hub.js';
 import type { MatchConfig } from '../shared/reducer.js';
 
@@ -32,6 +33,8 @@ export async function buildApp(opts: {
   // Proves role enforcement server-side; the real admin-only surface is
   // POST /api/matches/:id/simulate, registered above.
   app.get('/api/admin/ping', { preHandler: app.requireAdmin }, async () => ({ ok: true }));
+
+  await registerWebStatic(app);
 
   return app;
 }

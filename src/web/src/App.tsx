@@ -1,0 +1,22 @@
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './lib/auth-context.js';
+import { LivePage } from './pages/LivePage.js';
+import { LoginPage } from './pages/LoginPage.js';
+import { ComingSoonPage } from './pages/ComingSoonPage.js';
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<LivePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/card" element={<ComingSoonPage title="Scorecard" />} />
+          <Route path="/predict" element={<ComingSoonPage title="Predict" />} />
+          <Route path="/chat" element={<ComingSoonPage title="Fan chat" />} />
+          <Route path="/ask" element={<ComingSoonPage title="Ask the match" />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
