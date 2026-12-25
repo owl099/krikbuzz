@@ -71,6 +71,7 @@ export async function startSimulator(opts: {
   let running = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lockConn: ReturnType<typeof postgres> | null = null;
+  let lockBackendPid: number | null = null;
   let currentTick: Promise<void> = Promise.resolve();
 
   // Dedicated connection, separate from the shared pool, so the advisory
@@ -86,7 +87,9 @@ export async function startSimulator(opts: {
       `;
       const acquired = lockRows[0]?.acquired ?? false;
       if (acquired) {
+        const pidRows = await conn<{ pid: number }[]>`select pg_backend_pid() as pid`;
         lockConn = conn;
+        lockBackendPid = pidRows[0]?.pid ?? null;
         return true;
       }
       await endQuietly(conn);
@@ -100,17 +103,28 @@ export async function startSimulator(opts: {
   }
 
   // Re-checks (on the lock connection itself) that this backend still
-  // actually holds the advisory lock. Session-level advisory locks are
-  // reentrant, so re-running pg_try_advisory_lock on the SAME connection
-  // is a safe way to ask "do I hold this?": if we already did, it
-  // succeeds again (incrementing the session's count for this key, so we
-  // immediately unlock once to bring it back to "held exactly once"); if
-  // someone else holds it (or our session is dead), it fails or throws.
-  // Any failure here is treated as "no longer held" — the safe default is
-  // to stop bowling rather than risk a second bowler.
+  // actually holds the advisory lock. First compares pg_backend_pid()
+  // against the pid recorded when the lock was won: if postgres.js ever
+  // silently reconnects this session (new TCP connection, same JS object),
+  // the advisory lock held by the OLD backend is gone even though the
+  // connection looks fine -- and a pg_try_advisory_lock on the new backend
+  // could succeed by freshly acquiring it (if no one else holds it right
+  // then), which would be misread as "still held". The pid check catches
+  // that case before it gets there.
+  // Session-level advisory locks are reentrant, so re-running
+  // pg_try_advisory_lock on the SAME backend is then a safe way to ask "do
+  // I hold this?": if we already did, it succeeds again (incrementing the
+  // session's count for this key, so we immediately unlock once to bring
+  // it back to "held exactly once"); if someone else holds it (or our
+  // session is dead), it fails or throws. Any failure here is treated as
+  // "no longer held" — the safe default is to stop bowling rather than
+  // risk a second bowler.
   async function stillHoldsLock(): Promise<boolean> {
-    if (!lockConn) return false;
+    if (!lockConn || lockBackendPid === null) return false;
     try {
+      const pidRows = await lockConn<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      if ((pidRows[0]?.pid ?? null) !== lockBackendPid) return false;
+
       const rows = await lockConn<{ acquired: boolean }[]>`
         select pg_try_advisory_lock(${SIMULATOR_LOCK_KEY}::bigint) as acquired
       `;
@@ -150,6 +164,7 @@ export async function startSimulator(opts: {
           running = false;
           await endQuietly(lockConn);
           lockConn = null;
+          lockBackendPid = null;
           void acquireThenRun();
           return;
         }

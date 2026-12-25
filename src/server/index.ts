@@ -9,6 +9,7 @@ import { startSimulator } from './simulator/runner.js';
 import { DEMO_MATCH_CONFIG } from './simulator/roster.js';
 import { requireJwtSecret } from './env.js';
 import { gracefulShutdown } from './shutdown.js';
+import { seedAdmin } from './db/seed.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL is required');
@@ -16,6 +17,15 @@ if (!databaseUrl) throw new Error('DATABASE_URL is required');
 const jwtSecret = requireJwtSecret(process.env.JWT_SECRET);
 
 const port = Number(process.env.PORT ?? 3000);
+
+// Idempotent -- safe to run on every boot. Only ADMIN_EMAIL and
+// ADMIN_PASSWORD are required; skipped entirely if either is unset (e.g. a
+// local dev DB someone chooses not to seed).
+const adminEmail = process.env.ADMIN_EMAIL;
+const adminPassword = process.env.ADMIN_PASSWORD;
+if (adminEmail && adminPassword) {
+  await seedAdmin(databaseUrl, { email: adminEmail, password: adminPassword, name: process.env.ADMIN_NAME ?? 'Admin' });
+}
 
 const { db } = createDb(databaseUrl);
 const hub = new WsHub(

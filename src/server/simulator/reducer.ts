@@ -113,27 +113,30 @@ function pickNextBowler(current: InningsState, bowlers: string[]): string {
   )[0]!;
 }
 
+// Tuned (see tests/ball-odds.test.ts) to land around 8 runs/over and 6-7
+// wickets/innings over many simulated matches, with no prediction bucket
+// (0-5/6-10/11+) favored more than half the time.
 export function decideOutcome(random: () => number = Math.random): Delivery {
   const r = random();
 
-  if (r < 0.08) {
+  if (r < 0.06) {
     return { isLegal: false, extraType: 'wide', batterRuns: 0, extraRuns: 1, isWicket: false, wicketType: null };
   }
-  if (r < 0.1) {
+  if (r < 0.07) {
     return { isLegal: false, extraType: 'no_ball', batterRuns: 0, extraRuns: 1, isWicket: false, wicketType: null };
   }
-  if (r < 0.14) {
+  if (r < 0.12) {
     const wicketType = WICKET_TYPES[Math.floor(random() * WICKET_TYPES.length)]!;
     return { isLegal: true, extraType: null, batterRuns: 0, extraRuns: 0, isWicket: true, wicketType };
   }
 
   const runRoll = random();
   let batterRuns: number;
-  if (runRoll < 0.35) batterRuns = 0;
-  else if (runRoll < 0.6) batterRuns = 1;
-  else if (runRoll < 0.68) batterRuns = 2;
-  else if (runRoll < 0.7) batterRuns = 3;
-  else if (runRoll < 0.88) batterRuns = 4;
+  if (runRoll < 0.4) batterRuns = 0;
+  else if (runRoll < 0.69) batterRuns = 1;
+  else if (runRoll < 0.79) batterRuns = 2;
+  else if (runRoll < 0.82) batterRuns = 3;
+  else if (runRoll < 0.95) batterRuns = 4;
   else batterRuns = 6;
 
   return { isLegal: true, extraType: null, batterRuns, extraRuns: 0, isWicket: false, wicketType: null };
