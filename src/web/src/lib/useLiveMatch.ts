@@ -1,0 +1,315 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { rebuildRoundState, type RebuildBallLike } from '../../../shared/rebuild.js';
+import { DEMO_MATCH_CONFIG } from '../../../shared/roster.js';
+import { computeChaseStatus, computeScorecard } from '../../../shared/scorecard.js';
+import { computeOpenOver, type OpenOver } from '../../../shared/predictions.js';
+import { deriveBatters, deriveBowlerFigures } from '../../../shared/liveDisplay.js';
+import type { BallMessage } from '../../../shared/types.js';
+import { apiFetch } from './api.js';
+
+const INACTIVITY_TIMEOUT_MS = 10_000;
+const RECONNECT_BASE_MS = 1_000;
+const RECONNECT_MAX_MS = 15_000;
+
+const CONFIG = {
+  oversLimit: DEMO_MATCH_CONFIG.oversLimit,
+  teamA: DEMO_MATCH_CONFIG.teamA,
+  teamB: DEMO_MATCH_CONFIG.teamB,
+};
+
+export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting';
+
+interface MatchesResponseEntry {
+  id: string;
+  teamA: string;
+  teamB: string;
+  oversLimit: number;
+  round: number;
+  innings: number;
+  roundStartSeq: number | null;
+  lastSeq: number;
+}
+
+interface LiveMatchState {
+  status: 'loading' | 'ready' | 'error';
+  errorMessage: string | null;
+  connection: ConnectionStatus;
+  roundBalls: BallMessage[];
+  trackedRound: number | null;
+  teamAName: string | null;
+  teamBName: string | null;
+}
+
+export interface LiveMatchView {
+  status: 'loading' | 'ready' | 'error';
+  errorMessage: string | null;
+  connection: ConnectionStatus;
+  hasAnyBallThisRound: boolean;
+  round: number | null;
+  innings: number | null;
+  target: number | null;
+  oversLimit: number;
+  battingTeamName: string | null;
+  bowlingTeamName: string | null;
+  scorecard: ReturnType<typeof computeScorecard> | null;
+  chaseStatus: ReturnType<typeof computeChaseStatus>;
+  firstInningsScorecard: ReturnType<typeof computeScorecard> | null;
+  batters: ReturnType<typeof deriveBatters>;
+  bowlerFigures: ReturnType<typeof deriveBowlerFigures> | null;
+  thisOver: { over0: number; overDisplay: number; balls: BallMessage[]; runs: number } | null;
+  openOver: OpenOver | null;
+  currentInningsBalls: BallMessage[];
+}
+
+function wsUrl(matchId: string, since: number): string {
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`;
+}
+
+export function useLiveMatch(matchId: string): LiveMatchView {
+  const [state, setState] = useState<LiveMatchState>({
+    status: 'loading',
+    errorMessage: null,
+    connection: 'connecting',
+    roundBalls: [],
+    trackedRound: null,
+    teamAName: null,
+    teamBName: null,
+  });
+
+  const lastSeqRef = useRef<number>(0);
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastActivityRef = useRef<number>(Date.now());
+  const stoppedRef = useRef(false);
+
+  useEffect(() => {
+    stoppedRef.current = false;
+
+    function armInactivityWatchdog() {
+      if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
+      inactivityTimerRef.current = setTimeout(() => {
+        // Balls come every ~2.5s; nothing for 10s means this connection is
+        // probably dead even though it never fired a close/error event.
+        forceReconnect();
+      }, INACTIVITY_TIMEOUT_MS);
+    }
+
+    function forceReconnect() {
+      if (stoppedRef.current) return;
+      wsRef.current?.close();
+      // onclose below schedules the actual reconnect.
+    }
+
+    function scheduleReconnect() {
+      if (stoppedRef.current) return;
+      setState((s) => ({ ...s, connection: 'reconnecting' }));
+      const attempt = reconnectAttemptRef.current++;
+      const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** attempt) * (0.5 + Math.random());
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = setTimeout(connect, delay);
+    }
+
+    function connect() {
+      if (stoppedRef.current) return;
+      setState((s) => ({ ...s, connection: 'connecting' }));
+      const ws = new WebSocket(wsUrl(matchId, lastSeqRef.current));
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (stoppedRef.current) return;
+        reconnectAttemptRef.current = 0;
+        lastActivityRef.current = Date.now();
+        armInactivityWatchdog();
+        setState((s) => ({ ...s, connection: 'open' }));
+      };
+
+      ws.onmessage = (event) => {
+        if (stoppedRef.current) return;
+        lastActivityRef.current = Date.now();
+        armInactivityWatchdog();
+
+        let msg: { type?: string } & Partial<BallMessage>;
+        try {
+          msg = JSON.parse(event.data as string);
+        } catch {
+          return;
+        }
+        if (msg.type !== 'ball') return;
+        const ball = msg as BallMessage;
+
+        lastSeqRef.current = Math.max(lastSeqRef.current, ball.seq);
+
+        setState((s) => {
+          if (s.trackedRound !== null && ball.round === s.trackedRound && s.roundBalls.some((b) => b.seq === ball.seq)) {
+            return s; // dedupe
+          }
+          if (s.trackedRound !== null && ball.round !== s.trackedRound) {
+            // A new round started: clean reset, this ball is the first of it.
+            return { ...s, trackedRound: ball.round, roundBalls: [ball] };
+          }
+          const next = [...s.roundBalls, ball].sort((a, b) => a.seq - b.seq);
+          return { ...s, trackedRound: ball.round, roundBalls: next };
+        });
+      };
+
+      ws.onclose = () => {
+        if (wsRef.current === ws) wsRef.current = null;
+        if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
+        scheduleReconnect();
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+    }
+
+    async function bootstrap() {
+      try {
+        const data = await apiFetch<{ matches: MatchesResponseEntry[] }>('/api/matches');
+        const match = data.matches.find((m) => m.id === matchId);
+        if (!match) {
+          setState((s) => ({ ...s, status: 'error', errorMessage: 'Match not found' }));
+          return;
+        }
+
+        lastSeqRef.current = match.lastSeq;
+
+        let roundBalls: BallMessage[] = [];
+        if (match.roundStartSeq !== null) {
+          const ballsData = await apiFetch<{ balls: BallMessage[] }>(
+            `/api/matches/${encodeURIComponent(matchId)}/balls?since=${match.roundStartSeq - 1}`,
+          );
+          roundBalls = ballsData.balls;
+        }
+
+        if (stoppedRef.current) return;
+
+        setState((s) => ({
+          ...s,
+          status: 'ready',
+          trackedRound: match.round,
+          roundBalls,
+          teamAName: match.teamA,
+          teamBName: match.teamB,
+        }));
+
+        lastActivityRef.current = Date.now();
+        connect();
+        armInactivityWatchdog();
+      } catch (err) {
+        if (stoppedRef.current) return;
+        setState((s) => ({ ...s, status: 'error', errorMessage: err instanceof Error ? err.message : 'Failed to load match' }));
+      }
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastActivityRef.current > INACTIVITY_TIMEOUT_MS) forceReconnect();
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    void bootstrap();
+
+    return () => {
+      stoppedRef.current = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
+      wsRef.current?.close();
+      wsRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchId]);
+
+  return useMemo<LiveMatchView>(() => {
+    if (state.status !== 'ready' || state.trackedRound === null) {
+      return {
+        status: state.status,
+        errorMessage: state.errorMessage,
+        connection: state.connection,
+        hasAnyBallThisRound: false,
+        round: null,
+        innings: null,
+        target: null,
+        oversLimit: CONFIG.oversLimit,
+        battingTeamName: null,
+        bowlingTeamName: null,
+        scorecard: null,
+        chaseStatus: null,
+        firstInningsScorecard: null,
+        batters: [],
+        bowlerFigures: null,
+        thisOver: null,
+        openOver: null,
+        currentInningsBalls: [],
+      };
+    }
+
+    const simState = rebuildRoundState(CONFIG, state.trackedRound, state.roundBalls as RebuildBallLike[]);
+    const currentInningsBalls = state.roundBalls
+      .filter((b) => b.innings === simState.innings)
+      .sort((a, b) => a.seq - b.seq);
+
+    const scorecard = computeScorecard(currentInningsBalls);
+    const chaseStatus = computeChaseStatus({
+      innings: simState.innings,
+      oversLimit: simState.oversLimit,
+      target: simState.target,
+      scorecard,
+    });
+    const firstInningsScorecard =
+      simState.innings === 2 ? computeScorecard(state.roundBalls.filter((b) => b.innings === 1)) : null;
+
+    const openOver = computeOpenOver(
+      { round: simState.round, innings: simState.innings, oversLimit: simState.oversLimit },
+      currentInningsBalls,
+    );
+
+    const strikerName = simState.battingTeam.battingOrder[simState.current.strikerIndex] ?? null;
+    const nonStrikerName = simState.battingTeam.battingOrder[simState.current.nonStrikerIndex] ?? null;
+    const batters = deriveBatters(
+      currentInningsBalls,
+      [strikerName, nonStrikerName].filter((n): n is string => n !== null),
+    );
+
+    const bowlerFigures = simState.current.currentBowler
+      ? deriveBowlerFigures(currentInningsBalls, simState.current.currentBowler)
+      : null;
+
+    const lastBall = currentInningsBalls[currentInningsBalls.length - 1];
+    const thisOver = lastBall
+      ? {
+          over0: lastBall.over,
+          overDisplay: lastBall.over + 1,
+          balls: currentInningsBalls.filter((b) => b.over === lastBall.over),
+          runs: currentInningsBalls
+            .filter((b) => b.over === lastBall.over)
+            .reduce((sum, b) => sum + b.batterRuns + b.extraRuns, 0),
+        }
+      : null;
+
+    return {
+      status: state.status,
+      errorMessage: state.errorMessage,
+      connection: state.connection,
+      hasAnyBallThisRound: state.roundBalls.length > 0,
+      round: simState.round,
+      innings: simState.innings,
+      target: simState.target,
+      oversLimit: simState.oversLimit,
+      battingTeamName: simState.battingTeam.name,
+      bowlingTeamName: simState.bowlingTeam.name,
+      scorecard,
+      chaseStatus,
+      firstInningsScorecard,
+      batters,
+      bowlerFigures,
+      thisOver,
+      openOver,
+      currentInningsBalls,
+    };
+  }, [state]);
+}

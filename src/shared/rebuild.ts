@@ -1,6 +1,16 @@
 import type { ExtraType, MatchConfig, MatchSimState, WicketType } from './reducer.js';
 import { applyDelivery, createInitialMatchState } from './reducer.js';
-import type { BallRow } from './types.js';
+
+/** The only fields a replay actually reads -- satisfied by both the server's BallRow (DB row, `createdAt: Date`) and the client's BallMessage (WS/REST payload, `ts: string`), so the same replay runs on either side. */
+export interface RebuildBallLike {
+  seq: number;
+  isLegal: boolean;
+  extraType: string | null;
+  batterRuns: number;
+  extraRuns: number;
+  isWicket: boolean;
+  wicketType: string | null;
+}
 
 /**
  * Reconstructs this round's live match state (strike, bowler quotas,
@@ -14,7 +24,7 @@ import type { BallRow } from './types.js';
  * MAX(seq)+1 over the whole match before bowling the next ball, so a
  * restart or a handover between processes never duplicates or skips seq.
  */
-export function rebuildRoundState(config: MatchConfig, round: number, roundBalls: BallRow[]): MatchSimState {
+export function rebuildRoundState(config: MatchConfig, round: number, roundBalls: RebuildBallLike[]): MatchSimState {
   const sorted = [...roundBalls].sort((a, b) => a.seq - b.seq);
 
   let state = createInitialMatchState(round, config, 0);
