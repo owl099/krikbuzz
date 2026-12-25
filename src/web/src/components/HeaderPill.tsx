@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../lib/auth-context.js';
+
+export function HeaderPill() {
+  const { auth, logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function onPointerDown(event: PointerEvent) {
+      if (menuRef.current?.contains(event.target as Node)) return;
+      if (triggerRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  if (!auth) {
+    return (
+      <Link
+        to="/login"
+        className="relative flex items-center gap-1.5 rounded-full bg-peacock-deep px-3 py-1 font-mukta text-[14px] font-semibold text-white no-underline"
+      >
+        Log in
+      </Link>
+    );
+  }
+
+  return (
+    <div className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1.5 rounded-full border-0 bg-peacock-deep px-3 py-1 font-mukta text-[14px] font-semibold text-white"
+      >
+        {auth.user.name}
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          role="menu"
+          className="absolute right-0 top-[calc(100%+6px)] min-w-[140px] rounded-input bg-white py-1 text-ink shadow-lg"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              logout();
+            }}
+            className="w-full border-0 bg-transparent px-4 py-2.5 text-left font-mukta text-[15px] font-semibold text-ink"
+          >
+            Log out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
