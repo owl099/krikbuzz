@@ -86,8 +86,8 @@ export async function bowlNextBall(opts: {
     hub.broadcast(matchId, toBallMessage(result.inserted as unknown as BallRow));
   }
   if (result.overEnded) {
-    const leaderboard = await getLeaderboard(db, matchId);
-    hub.broadcastLeaderboard(matchId, leaderboard.slice(0, LEADERBOARD_BROADCAST_LIMIT));
+    const { entries } = await getLeaderboard(db, matchId, { limit: LEADERBOARD_BROADCAST_LIMIT });
+    hub.broadcastLeaderboard(matchId, entries);
   }
 
   // Outside the ball's own transaction, so archiving can never delay a

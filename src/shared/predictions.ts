@@ -68,3 +68,21 @@ export function computeOpenOver(match: MatchForOpenOver, currentInningsBalls: Ba
   }
   return { round: match.round + 1, innings: 1, over: 1, ballsToLock };
 }
+
+/**
+ * True when a still-unscored pick's over can now never be scored: the
+ * innings it was for ended (overs ran out, all out, or the target was
+ * reached) before that over was ever bowled, so `overEnded` never fired
+ * for it. Compares strictly by (round, innings) order — a pick for the
+ * innings/round still in progress, or for one not reached yet (the open
+ * over), is never orphaned; only one the match has moved past is.
+ */
+export function isPickOrphaned(
+  pick: { round: number; innings: number; points: number | null },
+  current: { round: number; innings: number },
+): boolean {
+  if (pick.points !== null) return false;
+  if (pick.round < current.round) return true;
+  if (pick.round === current.round && pick.innings < current.innings) return true;
+  return false;
+}

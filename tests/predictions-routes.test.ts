@@ -242,6 +242,56 @@ describe('predictions, leaderboard and simulate routes', () => {
       expect(byName.Carol).toMatchObject({ rank: 3, points: 0, userId: carol!.id }); // included at 0, not dropped
       expect(entries.every((e: any) => !('email' in e))).toBe(true);
     });
+
+    it('has no "me" with no token', async () => {
+      const res = await app.inject({ method: 'GET', url: `/api/matches/${PRED_MATCH}/leaderboard` });
+      expect(res.json().me).toBeNull();
+    });
+
+    it('includes "me" with a valid token, even sent by a fan with no prediction yet', async () => {
+      const token = await signupFan('me-no-pick@test.com');
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/matches/${PRED_MATCH}/leaderboard`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(res.json().me).toBeNull(); // no prediction this round -> not ranked yet
+    });
+
+    it('"me" reports this fan\'s own rank/points, computed by the same SQL rank() as everyone else', async () => {
+      const passwordHash = await hashPassword('x');
+      const [dave] = await db.insert(users).values({ email: 'dave@lb.test', passwordHash, name: 'Dave' }).returning();
+      await db.insert(predictions).values({ matchId: PRED_MATCH, round: 0, userId: dave!.id, innings: 1, over: 1, bucket: '0-5', points: 10, scoredAt: new Date() });
+
+      const loginRes = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: dave!.email, password: 'x' } });
+      const token = loginRes.json().token as string;
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/matches/${PRED_MATCH}/leaderboard`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(res.json().me).toMatchObject({ rank: 1, points: 10, userId: dave!.id });
+    });
+  });
+
+  describe('getLeaderboard: a fan ranked outside the returned slice', () => {
+    it('still reports their real rank/points via "me", independent of the limit', async () => {
+      const passwordHash = await hashPassword('x');
+      const [first] = await db.insert(users).values({ email: 'first@lb.test', passwordHash, name: 'First' }).returning();
+      const [second] = await db.insert(users).values({ email: 'second@lb.test', passwordHash, name: 'Second' }).returning();
+      const [last] = await db.insert(users).values({ email: 'last@lb.test', passwordHash, name: 'Last' }).returning();
+      await db.insert(predictions).values({ matchId: PRED_MATCH, round: 0, userId: first!.id, innings: 1, over: 1, bucket: '0-5', points: 10, scoredAt: new Date() });
+      await db.insert(predictions).values({ matchId: PRED_MATCH, round: 0, userId: second!.id, innings: 1, over: 2, bucket: '0-5', points: 7, scoredAt: new Date() });
+      await db.insert(predictions).values({ matchId: PRED_MATCH, round: 0, userId: last!.id, innings: 1, over: 3, bucket: '0-5', points: 3, scoredAt: new Date() });
+
+      const { getLeaderboard } = await import('../src/server/matches/leaderboard.js');
+      const result = await getLeaderboard(db, PRED_MATCH, { limit: 2, meUserId: last!.id });
+
+      expect(result.entries).toHaveLength(2); // bounded by limit
+      expect(result.entries.map((e) => e.userId)).toEqual([first!.id, second!.id]); // last isn't in the slice
+      expect(result.me).toEqual({ rank: 3, userId: last!.id, name: 'Last', points: 3 }); // but "me" still finds them
+    });
   });
 
   describe('POST /api/matches/:id/simulate', () => {
@@ -485,7 +535,7 @@ describe('predictions, leaderboard and simulate routes', () => {
         url: `/api/matches/${PRED_MATCH}/predictions/mine`,
         headers: { authorization: `Bearer ${token}` },
       });
-      expect(beforeRollover.json().picks).toEqual([{ round: 1, innings: 1, over: 1, bucket: '11+', points: null }]);
+      expect(beforeRollover.json().picks).toEqual([{ round: 1, innings: 1, over: 1, bucket: '11+', points: null, actualRuns: null }]);
 
       // The round actually rolls over now (mirrors the real transition).
       await db.update(matches).set({ round: 1, innings: 1, target: null }).where(eq(matches.id, PRED_MATCH));
@@ -495,7 +545,7 @@ describe('predictions, leaderboard and simulate routes', () => {
         url: `/api/matches/${PRED_MATCH}/predictions/mine`,
         headers: { authorization: `Bearer ${token}` },
       });
-      expect(afterRollover.json().picks).toEqual([{ round: 1, innings: 1, over: 1, bucket: '11+', points: null }]);
+      expect(afterRollover.json().picks).toEqual([{ round: 1, innings: 1, over: 1, bucket: '11+', points: null, actualRuns: null }]);
     });
 
     it('never shows another fan\'s picks', async () => {

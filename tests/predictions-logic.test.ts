@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucketFor, computeOpenOver, pointsFor, type Bucket } from '../src/shared/predictions.js';
+import { bucketFor, computeOpenOver, isPickOrphaned, pointsFor, type Bucket } from '../src/shared/predictions.js';
 
 const BUCKETS: Bucket[] = ['0-5', '6-10', '11+'];
 
@@ -103,5 +103,28 @@ describe('computeOpenOver', () => {
   it('innings 2 ending early (target reached, or all out) opens the next round\'s over 1 immediately', () => {
     const open = computeOpenOver({ round: 3, innings: 1, oversLimit: 5 }, []);
     expect(open).toEqual({ round: 3, innings: 1, over: 1, ballsToLock: 0 });
+  });
+});
+
+describe('isPickOrphaned', () => {
+  const current = { round: 2, innings: 2 };
+
+  it('is never orphaned once scored, no matter how old', () => {
+    expect(isPickOrphaned({ round: 0, innings: 1, points: 0 }, current)).toBe(false);
+    expect(isPickOrphaned({ round: 0, innings: 1, points: 10 }, current)).toBe(false);
+  });
+
+  it('is not orphaned for the innings/round still in progress', () => {
+    expect(isPickOrphaned({ round: 2, innings: 2, points: null }, current)).toBe(false);
+  });
+
+  it('is not orphaned for an over not reached yet (the open over, possibly ahead via the final-over-rush)', () => {
+    expect(isPickOrphaned({ round: 2, innings: 2, points: null }, { round: 2, innings: 1 })).toBe(false);
+    expect(isPickOrphaned({ round: 3, innings: 1, points: null }, current)).toBe(false);
+  });
+
+  it('is orphaned once the match has moved past that innings/round without scoring it', () => {
+    expect(isPickOrphaned({ round: 2, innings: 1, points: null }, current)).toBe(true); // same round, innings 1 is over
+    expect(isPickOrphaned({ round: 1, innings: 2, points: null }, current)).toBe(true); // a whole round behind
   });
 });

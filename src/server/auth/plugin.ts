@@ -22,6 +22,8 @@ declare module 'fastify' {
   interface FastifyInstance {
     authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
     requireAdmin: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    /** Verifies the token if one is present, but never rejects — `request.user` is just left unset otherwise. For routes usable by both guests and fans, with different behavior for each. */
+    tryAuthenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }
 
@@ -33,6 +35,14 @@ export const authPlugin = fp(async (app: FastifyInstance, opts: { secret: string
       await request.jwtVerify();
     } catch {
       reply.code(401).send({ error: 'Unauthorized' });
+    }
+  });
+
+  app.decorate('tryAuthenticate', async (request: FastifyRequest) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      // No token, or an invalid one -- proceed as a guest rather than rejecting.
     }
   });
 

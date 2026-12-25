@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import type { WsHub } from '../ws/hub.js';
 import { balls, matches, predictions } from '../db/schema.js';
@@ -91,21 +91,30 @@ export function registerPredictionsRoutes(
     },
   );
 
-  app.get<{ Params: { id: string } }>('/api/matches/:id/leaderboard', async (request, reply) => {
-    const { id } = request.params;
-    const match = await db.query.matches.findFirst({ where: eq(matches.id, id) });
-    if (!match) return reply.code(404).send({ error: 'Match not found' });
+  // Optionally authenticated: guests get the ranked list with no "me";
+  // a valid token adds this fan's own rank/points even when they're
+  // outside the returned slice.
+  app.get<{ Params: { id: string } }>(
+    '/api/matches/:id/leaderboard',
+    { preHandler: app.tryAuthenticate },
+    async (request, reply) => {
+      const { id } = request.params;
+      const match = await db.query.matches.findFirst({ where: eq(matches.id, id) });
+      if (!match) return reply.code(404).send({ error: 'Match not found' });
 
-    const entries = await getLeaderboard(db, id);
-    return { entries };
-  });
+      const result = await getLeaderboard(db, id, { meUserId: request.user?.sub });
+      return result;
+    },
+  );
 
-  // Current AND next round: the final-over-rush lets a fan predict ahead
-  // into the next round before matches.round has actually flipped over to
-  // it (computeOpenOver returns round+1 for that pick, so it's inserted
-  // under round+1 while the match row still says the old round). Without
-  // including next round here too, that pick would briefly vanish from
-  // "mine" until the round actually rolls over.
+  // Previous, current AND next round: the final-over-rush lets a fan
+  // predict ahead into the next round before matches.round has actually
+  // flipped over to it (computeOpenOver returns round+1 for that pick, so
+  // it's inserted under round+1 while the match row still says the old
+  // round) -- without including next round here too, that pick would
+  // briefly vanish from "mine" until the round actually rolls over.
+  // Previous round covers the mirror case right after it does: the last
+  // scored pick a fan wants to see can be the just-finished round's.
   app.get<{ Params: { id: string } }>(
     '/api/matches/:id/predictions/mine',
     { preHandler: app.authenticate },
@@ -115,13 +124,30 @@ export function registerPredictionsRoutes(
       if (!match) return reply.code(404).send({ error: 'Match not found' });
 
       const rows = await db
-        .select({ round: predictions.round, innings: predictions.innings, over: predictions.over, bucket: predictions.bucket, points: predictions.points })
+        .select({
+          round: predictions.round,
+          innings: predictions.innings,
+          over: predictions.over,
+          bucket: predictions.bucket,
+          points: predictions.points,
+          // Runs so far (or final) for this pick's own over, straight from
+          // the balls bowled for it -- null if none have been bowled yet.
+          // balls.over is 0-indexed, predictions.over is 1-indexed.
+          actualRuns: sql<number | null>`(
+            select sum(${balls.batterRuns} + ${balls.extraRuns})::int
+            from ${balls}
+            where ${balls.matchId} = ${predictions.matchId}
+              and ${balls.round} = ${predictions.round}
+              and ${balls.innings} = ${predictions.innings}
+              and ${balls.over} = ${predictions.over} - 1
+          )`,
+        })
         .from(predictions)
         .where(
           and(
             eq(predictions.matchId, id),
             eq(predictions.userId, request.user.sub),
-            inArray(predictions.round, [match.round, match.round + 1]),
+            inArray(predictions.round, [match.round - 1, match.round, match.round + 1]),
           ),
         );
 
