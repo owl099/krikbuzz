@@ -25,11 +25,3 @@ export function EmptyMatchState({ teamA, teamB }: { teamA: string; teamB: string
     </div>
   );
 }
-
-export function ReconnectingBanner() {
-  return (
-    <div className="flex-none bg-soft px-5 py-1.5 text-center font-mukta text-[13px] font-semibold text-muted" role="status">
-      Reconnecting…
-    </div>
-  );
-}

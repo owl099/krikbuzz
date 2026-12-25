@@ -10,6 +10,8 @@ import { apiFetch } from './api.js';
 const INACTIVITY_TIMEOUT_MS = 10_000;
 const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 15_000;
+const FALLBACK_AFTER_MS = 5_000;
+const POLL_INTERVAL_MS = 3_000;
 
 const CONFIG = {
   oversLimit: DEMO_MATCH_CONFIG.oversLimit,
@@ -17,7 +19,7 @@ const CONFIG = {
   teamB: DEMO_MATCH_CONFIG.teamB,
 };
 
-export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting';
+export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'polling';
 
 interface MatchesResponseEntry {
   id: string;
@@ -82,11 +84,71 @@ export function useLiveMatch(matchId: string): LiveMatchView {
   const reconnectAttemptRef = useRef(0);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
   const stoppedRef = useRef(false);
 
   useEffect(() => {
     stoppedRef.current = false;
+
+    // Applies one ball regardless of where it came from (WS push or the
+    // polling fallback below) -- same dedupe/round-reset either way, so
+    // switching between the two mid-match never repeats or drops a ball.
+    function applyBall(ball: BallMessage) {
+      lastSeqRef.current = Math.max(lastSeqRef.current, ball.seq);
+      setState((s) => {
+        if (s.trackedRound !== null && ball.round === s.trackedRound && s.roundBalls.some((b) => b.seq === ball.seq)) {
+          return s; // dedupe
+        }
+        if (s.trackedRound !== null && ball.round !== s.trackedRound) {
+          // A new round started: clean reset, this ball is the first of it.
+          return { ...s, trackedRound: ball.round, roundBalls: [ball] };
+        }
+        const next = [...s.roundBalls, ball].sort((a, b) => a.seq - b.seq);
+        return { ...s, trackedRound: ball.round, roundBalls: next };
+      });
+    }
+
+    function stopPolling() {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+    }
+
+    async function pollOnce() {
+      try {
+        const data = await apiFetch<{ balls: BallMessage[] }>(
+          `/api/matches/${encodeURIComponent(matchId)}/balls?since=${lastSeqRef.current}`,
+        );
+        for (const ball of data.balls) applyBall(ball);
+      } catch {
+        // Try again next tick -- the WS reconnect loop is also still running.
+      }
+    }
+
+    function startPolling() {
+      if (stoppedRef.current || pollIntervalRef.current) return;
+      setState((s) => ({ ...s, connection: 'polling' }));
+      void pollOnce();
+      pollIntervalRef.current = setInterval(pollOnce, POLL_INTERVAL_MS);
+    }
+
+    function armFallbackTimer() {
+      if (fallbackTimerRef.current) return; // already counting down
+      fallbackTimerRef.current = setTimeout(() => {
+        fallbackTimerRef.current = null;
+        startPolling();
+      }, FALLBACK_AFTER_MS);
+    }
+
+    function clearFallbackTimer() {
+      if (fallbackTimerRef.current) {
+        clearTimeout(fallbackTimerRef.current);
+        fallbackTimerRef.current = null;
+      }
+    }
 
     function armInactivityWatchdog() {
       if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
@@ -105,7 +167,8 @@ export function useLiveMatch(matchId: string): LiveMatchView {
 
     function scheduleReconnect() {
       if (stoppedRef.current) return;
-      setState((s) => ({ ...s, connection: 'reconnecting' }));
+      armFallbackTimer();
+      setState((s) => (s.connection === 'polling' ? s : { ...s, connection: 'reconnecting' }));
       const attempt = reconnectAttemptRef.current++;
       const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** attempt) * (0.5 + Math.random());
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
@@ -114,13 +177,15 @@ export function useLiveMatch(matchId: string): LiveMatchView {
 
     function connect() {
       if (stoppedRef.current) return;
-      setState((s) => ({ ...s, connection: 'connecting' }));
+      setState((s) => (s.connection === 'polling' ? s : { ...s, connection: 'connecting' }));
       const ws = new WebSocket(wsUrl(matchId, lastSeqRef.current));
       wsRef.current = ws;
 
       ws.onopen = () => {
         if (stoppedRef.current) return;
         reconnectAttemptRef.current = 0;
+        clearFallbackTimer();
+        stopPolling();
         lastActivityRef.current = Date.now();
         armInactivityWatchdog();
         setState((s) => ({ ...s, connection: 'open' }));
@@ -138,21 +203,7 @@ export function useLiveMatch(matchId: string): LiveMatchView {
           return;
         }
         if (msg.type !== 'ball') return;
-        const ball = msg as BallMessage;
-
-        lastSeqRef.current = Math.max(lastSeqRef.current, ball.seq);
-
-        setState((s) => {
-          if (s.trackedRound !== null && ball.round === s.trackedRound && s.roundBalls.some((b) => b.seq === ball.seq)) {
-            return s; // dedupe
-          }
-          if (s.trackedRound !== null && ball.round !== s.trackedRound) {
-            // A new round started: clean reset, this ball is the first of it.
-            return { ...s, trackedRound: ball.round, roundBalls: [ball] };
-          }
-          const next = [...s.roundBalls, ball].sort((a, b) => a.seq - b.seq);
-          return { ...s, trackedRound: ball.round, roundBalls: next };
-        });
+        applyBall(msg as BallMessage);
       };
 
       ws.onclose = () => {
@@ -218,6 +269,8 @@ export function useLiveMatch(matchId: string): LiveMatchView {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
+      if (fallbackTimerRef.current) clearTimeout(fallbackTimerRef.current);
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       wsRef.current?.close();
       wsRef.current = null;
     };

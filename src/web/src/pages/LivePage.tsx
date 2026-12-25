@@ -1,12 +1,19 @@
 import { useLiveMatch } from '../lib/useLiveMatch.js';
+import { pluralize } from '../lib/format.js';
 import { HeaderPill } from '../components/HeaderPill.js';
 import { BottomNav } from '../components/BottomNav.js';
 import { BallChip } from '../components/BallChip.js';
 import { BallLog } from '../components/BallLog.js';
 import { PredictWidget } from '../components/PredictWidget.js';
-import { LoadingState, ErrorState, EmptyMatchState, ReconnectingBanner } from '../components/states.js';
+import { LoadingState, ErrorState, EmptyMatchState } from '../components/states.js';
 
 const MATCH_ID = 'demo';
+
+function connectionLabel(connection: string): string {
+  if (connection === 'open') return 'Live';
+  if (connection === 'polling') return 'Updating every few seconds';
+  return 'Reconnecting';
+}
 
 export function LivePage() {
   const live = useLiveMatch(MATCH_ID);
@@ -64,9 +71,9 @@ export function LivePage() {
         </svg>
 
         <div className="relative flex items-center justify-between">
-          <span className="flex items-center gap-1.5 rounded-full bg-peacock-deep px-3 py-1 text-[14px] font-semibold">
+          <span className="flex items-center gap-1.5 rounded-full bg-peacock-deep px-3 py-1 text-[14px] font-semibold" role="status">
             <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
-            Live
+            {connectionLabel(live.connection)}
           </span>
           <HeaderPill />
         </div>
@@ -84,7 +91,7 @@ export function LivePage() {
 
         {live.chaseStatus && (
           <p className="relative mt-1.5 text-[17px] font-semibold text-champagne">
-            {live.chaseStatus.runsNeeded} needed off {live.chaseStatus.ballsRemaining} balls
+            {live.chaseStatus.runsNeeded} needed off {pluralize(live.chaseStatus.ballsRemaining, 'ball')}
           </p>
         )}
 
@@ -97,8 +104,6 @@ export function LivePage() {
           )}
         </div>
       </header>
-
-      {live.connection === 'reconnecting' && <ReconnectingBanner />}
 
       {!live.hasAnyBallThisRound ? (
         <EmptyMatchState teamA={live.battingTeamName ?? ''} teamB={live.bowlingTeamName ?? ''} />
@@ -128,7 +133,7 @@ export function LivePage() {
               {live.thisOver.balls.map((ball) => (
                 <BallChip key={ball.seq} ball={ball} />
               ))}
-              <span className="ml-auto whitespace-nowrap font-semibold">{live.thisOver.runs} runs</span>
+              <span className="ml-auto whitespace-nowrap font-semibold">{pluralize(live.thisOver.runs, 'run')}</span>
             </section>
           )}
 

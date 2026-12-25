@@ -73,7 +73,16 @@ interface Analysis {
   repeated: string[];
   outOfOrder: string[];
   slowestDeliveryMs: number;
+  medianDeliveryMs: number;
+  p95DeliveryMs: number;
   clockOffsetMs: number;
+}
+
+/** Nearest-rank percentile (p in [0,1]) over an already-sorted array. */
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const index = Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1);
+  return sorted[Math.max(0, index)]!;
 }
 
 function analyze(results: ClientResult[]): Analysis {
@@ -94,7 +103,7 @@ function analyze(results: ClientResult[]): Analysis {
   const missing: string[] = [];
   const repeated: string[] = [];
   const outOfOrder: string[] = [];
-  let slowestDeliveryMs = 0;
+  const latencies: number[] = [];
 
   for (const r of results) {
     const seenCount = new Map<number, number>();
@@ -109,7 +118,7 @@ function analyze(results: ClientResult[]): Analysis {
       lastSeqInArrivalOrder = Math.max(lastSeqInArrivalOrder, receipt.seq);
 
       const latency = receipt.receivedAt - Date.parse(receipt.ts) - clockOffsetMs;
-      if (latency > slowestDeliveryMs) slowestDeliveryMs = latency;
+      latencies.push(latency);
     }
 
     for (const [seq, count] of seenCount) {
@@ -128,7 +137,27 @@ function analyze(results: ClientResult[]): Analysis {
     }
   }
 
-  return { missing, repeated, outOfOrder, slowestDeliveryMs, clockOffsetMs };
+  latencies.sort((a, b) => a - b);
+  const slowestDeliveryMs = latencies.length ? latencies[latencies.length - 1]! : 0;
+  const medianDeliveryMs = percentile(latencies, 0.5);
+  const p95DeliveryMs = percentile(latencies, 0.95);
+
+  return { missing, repeated, outOfOrder, slowestDeliveryMs, medianDeliveryMs, p95DeliveryMs, clockOffsetMs };
+}
+
+interface HealthInfo {
+  status?: string;
+  region?: { app: string | null; databaseHost: string | null };
+}
+
+async function fetchHealth(baseUrl: string): Promise<HealthInfo | null> {
+  try {
+    const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/api/health`);
+    if (!res.ok) return null;
+    return (await res.json()) as HealthInfo;
+  } catch {
+    return null;
+  }
 }
 
 async function testReconnect(wsBaseWithMatch: string, sinceSeq: number): Promise<{ ok: boolean; detail: string }> {
@@ -177,6 +206,14 @@ async function main() {
 
   console.log(`live-check: ${clientCount} clients -> ${wsUrl}, watching for ${seconds}s`);
 
+  const health = await fetchHealth(baseUrl);
+  if (health?.region) {
+    console.log(`app region: ${health.region.app ?? 'unknown (no RAILWAY_REPLICA_REGION/RAILWAY_REGION set)'}`);
+    console.log(`database host: ${health.region.databaseHost ?? 'unknown'} (Railway provisions the database in the same project/region as the app by default)`);
+  } else {
+    console.log('region: unavailable (GET /api/health did not return a region block)');
+  }
+
   const opened = Array.from({ length: clientCount }, (_, i) => openClient(wsUrl, i));
   await Promise.all(opened.map((o) => o.ready));
   console.log('All clients connected. Watching...');
@@ -187,7 +224,7 @@ async function main() {
   const results = opened.map((o) => o.result);
 
   const connectionErrors = results.flatMap((r) => r.errors.map((e) => `client ${r.index}: ${e}`));
-  const { missing, repeated, outOfOrder, slowestDeliveryMs, clockOffsetMs } = analyze(results);
+  const { missing, repeated, outOfOrder, slowestDeliveryMs, medianDeliveryMs, p95DeliveryMs, clockOffsetMs } = analyze(results);
 
   const totalReceived = results.reduce((sum, r) => sum + r.receipts.length, 0);
   const lastSeqSeen = Math.max(0, ...results.flatMap((r) => r.receipts.map((b) => b.seq)));
@@ -196,7 +233,7 @@ async function main() {
   console.log(`clients: ${clientCount}, duration: ${seconds}s, matchId: ${matchId}`);
   console.log(`total ball deliveries observed: ${totalReceived} (highest seq seen: ${lastSeqSeen})`);
   console.log(`assumed clock offset vs. server: ${clockOffsetMs.toFixed(1)}ms`);
-  console.log(`slowest delivery (clock-skew adjusted): ${slowestDeliveryMs.toFixed(1)}ms`);
+  console.log(`delivery time (clock-skew adjusted): median ${medianDeliveryMs.toFixed(1)}ms, p95 ${p95DeliveryMs.toFixed(1)}ms, slowest ${slowestDeliveryMs.toFixed(1)}ms`);
   console.log(`connection errors: ${connectionErrors.length}`);
   connectionErrors.slice(0, 10).forEach((m) => console.log(`  ${m}`));
   console.log(`missing: ${missing.length}`);

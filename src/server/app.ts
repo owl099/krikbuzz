@@ -9,6 +9,27 @@ import { registerWebStatic } from './web-static.js';
 import type { WsHub } from './ws/hub.js';
 import type { MatchConfig } from '../shared/reducer.js';
 
+/**
+ * Best-effort deployment region, for `GET /api/health` and `live-check`.
+ * `RAILWAY_REPLICA_REGION` is the region this app's own replica runs in;
+ * there's no equivalent var for the database's region visible to this
+ * process, so its connection host is reported instead -- Railway
+ * provisions a project's database in the same region as the app by
+ * default unless configured otherwise.
+ */
+function deploymentRegion(): { app: string | null; databaseHost: string | null } {
+  const app = process.env.RAILWAY_REPLICA_REGION ?? process.env.RAILWAY_REGION ?? null;
+  let databaseHost: string | null = null;
+  if (process.env.DATABASE_URL) {
+    try {
+      databaseHost = new URL(process.env.DATABASE_URL).hostname;
+    } catch {
+      databaseHost = null;
+    }
+  }
+  return { app, databaseHost };
+}
+
 export async function buildApp(opts: {
   db: Db;
   hub: WsHub;
@@ -19,7 +40,7 @@ export async function buildApp(opts: {
 
   await app.register(authPlugin, { secret: opts.jwtSecret });
 
-  app.get('/api/health', async () => ({ status: 'ok' }));
+  app.get('/api/health', async () => ({ status: 'ok', region: deploymentRegion() }));
 
   registerAuthRoutes(app, opts.db);
   registerMatchesRoutes(app, opts.db);
