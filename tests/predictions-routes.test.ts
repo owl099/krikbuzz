@@ -573,6 +573,33 @@ describe('predictions, leaderboard and simulate routes', () => {
       expect(afterRollover.json().picks).toEqual([{ round: 1, innings: 1, over: 1, bucket: '11+', points: null, actualRuns: null }]);
     });
 
+    it('actualRuns is the runs of exactly that round, innings and over, extras included', async () => {
+      const token = await signupFan('actual-runs@test.com');
+      const [me] = await db.select().from(users).where(eq(users.email, 'actual-runs@test.com'));
+      const ball = (seq: number, round: number, innings: number, over: number, batterRuns: number, extraRuns = 0) => ({
+        matchId: PRED_MATCH, seq, round, innings, over, ballInOver: 1, isLegal: extraRuns === 0, extraType: extraRuns ? 'wide' : null,
+        batterRuns, extraRuns, isWicket: false, batsman: 'A1', nonStriker: 'A2', bowler: 'B1',
+      });
+      await db.insert(balls).values([
+        ball(1, 0, 1, 0, 6), // over 1
+        ball(2, 0, 1, 1, 4), // over 2: 4 + a wide + 2 = 7
+        ball(3, 0, 1, 1, 0, 1),
+        ball(4, 0, 1, 1, 2),
+        ball(5, 0, 2, 1, 3), // same over, other innings
+        ball(6, 1, 1, 1, 1), // same over, other round
+      ]);
+      const pick = { matchId: PRED_MATCH, round: 0, userId: me!.id, innings: 1, bucket: '6-10' };
+      await db.insert(predictions).values([{ ...pick, over: 2 }, { ...pick, over: 5 }]);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/matches/${PRED_MATCH}/predictions/mine`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      const runs = Object.fromEntries(res.json().picks.map((p: any) => [p.over, p.actualRuns]));
+      expect(runs).toEqual({ 2: 7, 5: null });
+    });
+
     it('never shows another fan\'s picks', async () => {
       const tokenA = await signupFan('mine-a@test.com');
       const tokenB = await signupFan('mine-b@test.com');

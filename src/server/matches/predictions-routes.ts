@@ -133,13 +133,16 @@ export function registerPredictionsRoutes(
           // Runs so far (or final) for this pick's own over, straight from
           // the balls bowled for it -- null if none have been bowled yet.
           // balls.over is 0-indexed, predictions.over is 1-indexed.
+          // Table names are spelled out: Drizzle drops them from column
+          // references in a single-table select, which would silently
+          // compare balls.over with itself here.
           actualRuns: sql<number | null>`(
-            select sum(${balls.batterRuns} + ${balls.extraRuns})::int
-            from ${balls}
-            where ${balls.matchId} = ${predictions.matchId}
-              and ${balls.round} = ${predictions.round}
-              and ${balls.innings} = ${predictions.innings}
-              and ${balls.over} = ${predictions.over} - 1
+            select sum(b.batter_runs + b.extra_runs)::int
+            from ${balls} b
+            where b.match_id = predictions.match_id
+              and b.round = predictions.round
+              and b.innings = predictions.innings
+              and b.over = predictions.over - 1
           )`,
         })
         .from(predictions)
