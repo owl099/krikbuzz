@@ -65,6 +65,20 @@ export function findTeam(words: string[], config: MatchConfig): string | null {
   return named.length === 1 ? named[0]! : null;
 }
 
+const INNINGS = '(?:innings?|paari|pari|पारी)';
+const TEAM = '(?:jaipur|kochi(?: tides)?|जयपुर|कोच्चि|कोचि)';
+const said = (words: string[]) => PHRASES.reduce((text, [phrase, word]) => text.replace(phrase, word), ` ${words.join(' ')} `);
+
+/** Which innings a best over, partnership or economical bowler is asked for. "Jaipur's bowlers" bowl in the other side's innings; "the Jaipur innings" is their own. */
+export function findInnings(lookup: Lookup, words: string[]): Pick<Question, 'innings' | 'teamBowls'> {
+  const text = said(words);
+  const innings = text.includes(' firstinnings ') ? 1 : text.includes(' secondinnings ') ? 2 : null;
+  const batting = new RegExp(` ${TEAM}(?: ki| ke| ka| की)? ${INNINGS} | ${INNINGS} (?:of|by) ${TEAM} | against ${TEAM} | ${TEAM} (?:ke|के) (?:khilaf|खिलाफ) `).test(text);
+  const bowling = lookup === 'economical_bowler' || text.trim().split(' ').some((w) => WORD_CONCEPT.get(w) === 'BOWLER');
+  return { innings, teamBowls: bowling && !batting };
+}
+export const ABOUT_ONE_INNINGS: Lookup[] = ['best_over', 'biggest_over', 'best_partnership', 'economical_bowler'];
+
 const ORDINALS: Record<string, number> = { first: 1, pehla: 1, pehle: 1, pahla: 1, पहला: 1, पहले: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, one: 1, two: 2, three: 3, five: 5, ten: 10 };
 
 /** The only number a lookup uses, always read from the question by us. Null if there isn't exactly one. */
@@ -82,6 +96,10 @@ const CONCEPTS = {
   LAST: 'last latest recent recently akhri aakhri akhiri aakhiri pichla pichhla pichle pichhle pichli आखिरी आखरी पिछला पिछले पिछली',
   THIS: 'this इस',
   BEST: 'best top highest most leading leader sabse badhiya सबसे बेस्ट टॉप',
+  BIG: 'biggest largest bada badi bade बड़ा बड़ी बड़े',
+  EXPENSIVE: 'expensive costliest mehnga mehenga mahanga mehanga mahnga महंगा महँगा',
+  FEW: 'fewest least lowest kam कम',
+  ECONOMICAL: 'economical tightest cheapest kifayati kanjoos sasta किफायती कंजूस सस्ता',
   BATTER: 'scorer batter batters batsman batsmen ballebaaz ballebaz बल्लेबाज बल्लेबाजों',
   BOWLER: 'bowler bowlers bowling bowled bowls gendbaaz gendbaz bowlar गेंदबाज गेंदबाजी बॉलर बोलर बॉलिंग',
   BATTING: 'batting bat bats ballebaazi ballebazi crease khel बल्लेबाजी बैटिंग क्रीज खेल',
@@ -102,8 +120,9 @@ const CONCEPTS = {
   STRIKERATE: 'strikerate स्ट्राइकरेट',
   OUT: 'out dismissed आउट',
   FIRSTINNINGS: 'firstinnings',
+  SECONDINNINGS: 'secondinnings',
   YETTOBAT: 'yettobat',
-  PARTNERSHIP: 'partnership stand saajhedari sajhedari साझेदारी',
+  PARTNERSHIP: 'partnership partnerships stand saajhedari sajhedari sajhedaari saajhedaari साझेदारी पार्टनरशिप',
   PLAYING: 'teams team playing vs टीम टीमें',
   WEATHER: 'rain rains raining rainy weather forecast baarish barish mausam बारिश मौसम',
   STAR: 'kohli virat dhoni rohit bumrah sachin tendulkar hardik jadeja gill pant ashwin warner stokes babar sehwag ganguly dravid कोहली विराट धोनी रोहित बुमराह सचिन',
@@ -113,8 +132,8 @@ type Concept = keyof typeof CONCEPTS;
 const FILLER = new Set(
   wordsOf(`a an the of in on at to by for from has have had are was were be been do does did doing with so far what whats who whos whom which how many much
     tell me please show give say now currently current right today tonight match game it they he she his her their and i can you know let us get gets got make made makes hit hits hitting take takes taken took taker takers fall fallen fell conceded given bowl hai there more side innings till until yet still
-    kya kaun kon kaunsa kisne kiska kiski kiske kitna kitne kitni kaise kab ka ki ke ko ne se mein me par pe hai hain ho hua hue hui raha rahe rahi tha the thi gaya gaye gayi liya liye li diya diye banaya banaye bana bane maara maare mara mare laga lage lagi lagaya lagaye abhi ab tak aaj is iss us mere bhai batao bata btao do na yaar zyada jyada jyaada accha acha achha kar karta wala wale gira gire
-    क्या कौन कौनसा किसने किसका किसकी किसके कितना कितने कितनी कैसे कब का की के को ने से में पर है हैं हो हुआ हुए हुई रहा रहे रही था थे थी गया गए गये गई लिया लिए लिये ली दिया दिए बनाया बनाए बनाये बने मारा मारे लगा लगे लगी लगाए लगाये अभी अब तक आज बताओ बताइए बता ज्यादा अच्छा कर मैच गिरा गिरे सा से`),
+    kya kaun kon kaunsa kisne kiska kiski kiske kitna kitne kitni kaise kab ka ki ke ko ne se mein me par pe hai hain ho hua hue hui raha rahe rahi tha the thi gaya gaye gayi liya liye li diya diye banaya banaye bana bane maara maare mara mare laga lage lagi lagaya lagaye abhi ab tak aaj is iss us mere bhai batao bata btao do na yaar zyada jyada jyaada accha acha achha kar karta wala wale wali gira gire ek sa si kis kaunsi konsa konsi achhi acchi achi
+    क्या कौन कौनसा किसने किसका किसकी किसके कितना कितने कितनी कैसे कब का की के को ने से में पर है हैं हो हुआ हुए हुई रहा रहे रही था थे थी गया गए गये गई लिया लिए लिये ली दिया दिए बनाया बनाए बनाये बने मारा मारे लगा लगे लगी लगाए लगाये अभी अब तक आज बताओ बताइए बता ज्यादा अच्छा अच्छी कर मैच गिरा गिरे सा सी से किस एक वाला वाली वाले कौनसी`),
 );
 
 const WORD_CONCEPT = new Map<string, Concept>(
@@ -129,15 +148,34 @@ const PHRASES: [RegExp, string][] = [
   [/ (run|रन) (rate|रेट) /g, ' runrate '],
   [/ (strike|स्ट्राइक) (rate|रेट) /g, ' strikerate '],
   [/ (first|1st|pehli|pahli|पहली) (innings?|inning|paari|pari|पारी) /g, ' firstinnings '],
+  [/ (second|2nd|doosri|dusri|दूसरी) (innings?|inning|paari|pari|पारी) /g, ' secondinnings '],
+  [/ innings? (1|one) (?!overs? )/g, ' firstinnings '],
+  [/ innings? (2|two) (?!overs? )/g, ' secondinnings '],
   [/ (batted|batting|bat) first /g, ' firstinnings '],
+  // Who bowled most is another question, so this word is left strange.
+  [/ (most|highest|maximum|sabse (?:zyada|jyada|jyaada)|सबसे ज्यादा) (overs?|ओवर|ओवरों) /g, ' mostovers '],
+  [/ (highest|most) scoring over /g, ' biggest over '],
+  // Low is good for an economy rate. "Highest economy" stays strange.
+  [/ (?:best|lowest|sabse (?:achhi|acchi|achi|accha|acha|achha|kam)|सबसे (?:अच्छी|कम)) (?:bowling )?(?:economy|इकॉनमी|इकोनॉमी)(?: rate| रेट)? /g, ' economical '],
+  [/ (?:economy|इकॉनमी|इकोनॉमी)(?: rate| रेट)? (?:sabse (?:achhi|acchi|achi|kam)|सबसे (?:अच्छी|कम)) /g, ' economical '],
   [/ (yet|left|still|remaining) to bat /g, ' yettobat '],
 ];
+
+const EITHER_INNINGS: Concept[] = ['THIS', 'FIRSTINNINGS', 'SECONDINNINGS'];
 
 /** Which words mean which lookup. `needs`: one from every group. Anything not listed, beyond filler, means it isn't this one. */
 const RULES: { lookup: Lookup; needs: Concept[][]; may?: Concept[]; number?: 'must' | 'may' }[] = [
   { lookup: 'yet_to_bat', needs: [['YETTOBAT']], may: ['BATTER'] },
   { lookup: 'strike_rate', needs: [['STRIKERATE']] },
   { lookup: 'run_rate', needs: [['RUNRATE']], may: ['NEED', 'THIS'] },
+  { lookup: 'best_partnership', needs: [['BIG', 'BEST'], ['PARTNERSHIP']], may: ['RUN', 'BATTER', ...EITHER_INNINGS] },
+  { lookup: 'best_over', needs: [['FEW'], ['OVER']], may: ['BEST', 'RUN', 'BOWLER', 'EXPENSIVE', ...EITHER_INNINGS] },
+  { lookup: 'best_over', needs: [['ECONOMICAL'], ['OVER']], may: ['BEST', 'BOWLER', ...EITHER_INNINGS] },
+  { lookup: 'best_over', needs: [['BEST'], ['OVER']], may: ['BOWLER', ...EITHER_INNINGS] },
+  { lookup: 'biggest_over', needs: [['BIG', 'EXPENSIVE'], ['OVER']], may: ['BEST', 'RUN', 'BOWLER', ...EITHER_INNINGS] },
+  { lookup: 'biggest_over', needs: [['BEST'], ['OVER'], ['RUN']], may: ['BOWLER', ...EITHER_INNINGS] },
+  { lookup: 'economical_bowler', needs: [['ECONOMICAL']], may: ['BEST', 'BOWLER', ...EITHER_INNINGS] },
+  { lookup: 'economical_bowler', needs: [['FEW'], ['BOWLER'], ['RUN']], may: ['BEST', ...EITHER_INNINGS] },
   { lookup: 'partnership', needs: [['PARTNERSHIP']], may: ['RUN', 'THIS'] },
   { lookup: 'runs_in_over', needs: [['OVER']], may: ['RUN', 'WICKET', 'SCORE'], number: 'must' },
   { lookup: 'last_overs', needs: [['LAST'], ['OVER']], may: ['RUN', 'WICKET', 'SCORE'], number: 'may' },
@@ -189,8 +227,7 @@ function match(rules: typeof RULES, concepts: Set<Concept>, hasNumber: boolean):
  * could change the meaning, so then it's null and the AI has a go.
  */
 export function understand(question: string, config: MatchConfig): Understood | null {
-  const joined = PHRASES.reduce((text, [phrase, word]) => text.replace(phrase, word), ` ${wordsOf(question).join(' ')} `);
-  const words = joined.trim().split(/\s+/);
+  const words = said(wordsOf(question)).trim().split(/\s+/);
   const concepts = new Set(words.map((w) => WORD_CONCEPT.get(w)).filter((c): c is Concept => c !== undefined));
   if (concepts.has('WEATHER')) return { refuse: 'weather' };
 
@@ -210,6 +247,6 @@ export function understand(question: string, config: MatchConfig): Understood | 
   // A strike rate belongs to a player, and we were given none.
   if (lookup === null || (lookup === 'strike_rate' && players.length === 0)) return null;
   // Only the score is kept apart by team; "how many wides" gives both anyway.
-  if (team && !['score', 'wickets', 'wides', 'no_balls', 'extras', 'fours', 'sixes', 'chase', 'yet_to_bat', 'target', 'run_rate'].includes(lookup)) return null;
-  return { lookup, players, team, number };
+  if (team && !['score', 'wickets', 'wides', 'no_balls', 'extras', 'fours', 'sixes', 'chase', 'yet_to_bat', 'target', 'run_rate', ...ABOUT_ONE_INNINGS].includes(lookup)) return null;
+  return { lookup, players, team, number, ...(ABOUT_ONE_INNINGS.includes(lookup) ? findInnings(lookup, wordsOf(question)) : {}) };
 }

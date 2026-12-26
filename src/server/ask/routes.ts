@@ -8,7 +8,7 @@ import type { Db } from '../db/client.js';
 import { balls, matches } from '../db/schema.js';
 import type { PickLookup, Picked } from './ai.js';
 import { lookUp, sourceOf, viewMatch } from './lookups.js';
-import { findNumber, findPlayers, findTeam, understand, wordsOf, type Understood } from './understand.js';
+import { ABOUT_ONE_INNINGS, findInnings, findNumber, findPlayers, findTeam, understand, wordsOf, type Understood } from './understand.js';
 import { visitorAddress } from './visitor.js';
 
 const MINUTE = 60_000;
@@ -39,7 +39,7 @@ function complete(picked: Picked, question: string, config: MatchConfig): Unders
   } else if (['player_batting', 'strike_rate', 'how_out', 'player_bowling'].includes(lookup)) {
     return { refuse: 'unknown_player' };
   }
-  return { lookup, players, team: findTeam(words, config), number: findNumber(words) };
+  return { lookup, players, team: findTeam(words, config), number: findNumber(words), ...(ABOUT_ONE_INNINGS.includes(lookup) ? findInnings(lookup, words) : {}) };
 }
 
 export function registerAskRoutes(

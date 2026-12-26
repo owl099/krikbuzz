@@ -99,7 +99,8 @@ extra code. This was one afternoon; other times may differ.
 from, like "From the scorecard, up to ball 16.3". Common questions in English,
 Hindi and Hinglish are understood without AI. For the rest, an AI model on Groq
 picks one lookup from a fixed list, and that is all it does: the numbers come
-from the saved balls and the sentences are ours. If the data can't answer, it
+from the saved balls and the sentences are ours. It also knows the best
+and biggest over, the biggest partnership and the most economical bowler of an innings. If the data can't answer, it
 says so. Questions are not saved.
 
 ## Testing

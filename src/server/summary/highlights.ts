@@ -28,6 +28,35 @@ const runsOf = (balls: Ball[]) => balls.reduce((sum, b) => sum + b.batterRuns + 
 const oversOf = (balls: Ball[]) => [...new Set(balls.map((b) => b.over + 1))];
 const unique = (names: string[]) => [...new Set(names)];
 
+/** Each over bowled, in order. Not finished until its sixth legal ball. */
+export function oversIn(balls: Ball[]) {
+  return oversOf(balls).map((over) => {
+    const own = balls.filter((b) => b.over + 1 === over);
+    return { over, runs: runsOf(own), wickets: own.filter((b) => b.isWicket).length, bowler: own[0]!.bowler, finished: own.filter((b) => b.isLegal).length === 6 };
+  });
+}
+
+/** Each partnership, in order: from one wicket to the next, the wicket ball included. */
+export function standsIn(balls: Ball[]) {
+  const stands: Ball[][] = [[]];
+  for (const ball of balls) {
+    stands.at(-1)!.push(ball);
+    if (ball.isWicket) stands.push([]);
+  }
+  return stands
+    .filter((own) => own.length > 0)
+    .map((own) => ({
+      names: [own[0]!.batsman, own[0]!.nonStriker] as [string, string],
+      runs: runsOf(own),
+      balls: own.filter((b) => b.isLegal).length,
+      overs: oversOf(own),
+      unbroken: !own.at(-1)!.isWicket,
+    }));
+}
+
+/** Runs given away for each legal ball. */
+export const perBall = (f: { legalBalls: number; runsConceded: number }) => (f.legalBalls > 0 ? f.runsConceded / f.legalBalls : Infinity);
+
 /** Most runs, then fewest balls, then whoever came in first. */
 function topScore({ balls, battingTeam }: FinishedInnings): Fact {
   const order = unique(balls.flatMap((b) => [b.batsman, b.nonStriker]));
@@ -47,7 +76,6 @@ function topScore({ balls, battingTeam }: FinishedInnings): Fact {
 /** Most wickets, then fewest runs. If no bowler took one, the fewest runs an over. */
 function bestBowling({ balls, bowlingTeam }: FinishedInnings): Fact {
   const figures = unique(balls.map((b) => b.bowler)).map((name) => deriveBowlerFigures(balls, name));
-  const perBall = (f: (typeof figures)[number]) => (f.legalBalls > 0 ? f.runsConceded / f.legalBalls : Infinity);
   const compare = figures.some((f) => f.wickets > 0)
     ? (a: (typeof figures)[number], b: (typeof figures)[number]) => b.wickets - a.wickets || a.runsConceded - b.runsConceded
     : (a: (typeof figures)[number], b: (typeof figures)[number]) => (perBall(a) === perBall(b) ? 0 : perBall(a) - perBall(b));
@@ -75,21 +103,11 @@ export function stories({ balls, battingTeam: team }: FinishedInnings): Fact[] {
     found.push({ kind: 'last_overs', team, runs: runsOf(balls.filter((b) => last.includes(b.over + 1))), overs: last });
   }
 
-  const byOver = overs.map((over) => ({ over, balls: balls.filter((b) => b.over + 1 === over) })).map((o) => ({ ...o, runs: runsOf(o.balls) }));
-  byOver.sort((a, b) => b.runs - a.runs);
-  found.push({ kind: 'big_over', team, runs: byOver[0]!.runs, over: byOver[0]!.over, bowler: byOver[0]!.balls[0]!.bowler, shared: byOver[1]?.runs === byOver[0]!.runs });
+  const [bigOver, nextOver] = oversIn(balls).sort((a, b) => b.runs - a.runs);
+  found.push({ kind: 'big_over', team, runs: bigOver!.runs, over: bigOver!.over, bowler: bigOver!.bowler, shared: nextOver?.runs === bigOver!.runs });
 
-  // A stand runs from one wicket to the next, the wicket ball included.
-  const stands: Ball[][] = [[]];
-  for (const ball of balls) {
-    stands.at(-1)!.push(ball);
-    if (ball.isWicket) stands.push([]);
-  }
-  const ranked = stands.filter((s) => s.length > 0).sort((a, b) => runsOf(b) - runsOf(a));
-  const best = ranked[0]!;
-  if (ranked[1] === undefined || runsOf(ranked[1]) < runsOf(best)) {
-    found.push({ kind: 'stand', team, runs: runsOf(best), names: [best[0]!.batsman, best[0]!.nonStriker], overs: oversOf(best) });
-  }
+  const [best, next] = standsIn(balls).sort((a, b) => b.runs - a.runs);
+  if (next === undefined || next.runs < best!.runs) found.push({ kind: 'stand', team, runs: best!.runs, names: best!.names, overs: best!.overs });
 
   const fell = balls.flatMap((b, i) => (b.isWicket ? [i] : []));
   const spells = fell.slice(2).map((end, i) => balls.slice(fell[i]!, end + 1));

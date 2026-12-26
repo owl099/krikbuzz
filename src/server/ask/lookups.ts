@@ -1,10 +1,12 @@
 import { ballNumber } from '../../shared/ballNumber.js';
+import { deriveBowlerFigures } from '../../shared/liveDisplay.js';
 import { deriveInningsTabs } from '../../shared/inningsTabs.js';
 import { rebuildRoundState } from '../../shared/rebuild.js';
 import type { MatchConfig, MatchSimState } from '../../shared/reducer.js';
 import { computeChaseStatus, computeRequiredRunRate, formatOvers } from '../../shared/scorecard.js';
 import { deriveInningsScorecard, type BattingRow, type InningsScorecard } from '../../shared/scorecardDetail.js';
 import type { BallRow } from '../../shared/types.js';
+import { oversIn, perBall, standsIn } from '../summary/highlights.js';
 
 /** Everything that can be looked up, described for the AI that picks one. */
 export const LOOKUPS = {
@@ -19,6 +21,7 @@ export const LOOKUPS = {
   how_out: 'whether or how one named player got out',
   player_bowling: 'the wickets, runs conceded or overs of one named bowler',
   best_bowler: 'the bowler with the best figures or most wickets',
+  economical_bowler: 'the most economical bowler: fewest runs an over. Not the most expensive one',
   last_wicket: 'the latest wicket: who took it, who got out, how, when',
   wickets: 'how many wickets have fallen',
   wides: 'how many wides',
@@ -29,11 +32,14 @@ export const LOOKUPS = {
   boundaries: 'how many boundaries, fours and sixes together',
   runs_in_over: 'runs or wickets in one over given by its number',
   last_overs: 'runs or wickets in the last over, or the last few overs',
+  best_over: 'the best over of an innings, or the over with the fewest runs. Not who bowled the most overs, nor the over with the most wickets',
+  biggest_over: 'the over with the most runs: the biggest or most expensive over',
   this_over: 'the over being bowled now',
   overs_left: 'how many overs or balls are left in the innings',
   at_crease: 'who is batting now',
   current_bowler: 'who is bowling now',
   partnership: 'the current partnership',
+  best_partnership: 'the biggest partnership of an innings',
   yet_to_bat: 'who has still to bat',
   teams: 'which teams are playing',
 } as const;
@@ -45,6 +51,10 @@ export interface Question {
   players: string[];
   team: string | null;
   number: number | null;
+  /** The innings asked about, for the lookups that are about one innings. */
+  innings?: 1 | 2 | null;
+  /** True when `team` is the side bowling in that innings, not the side batting. */
+  teamBowls?: boolean;
 }
 
 export interface Found {
@@ -142,7 +152,53 @@ export function lookUp(q: Question, view: MatchView): Found {
     return { scored, text: `${runs(scored)}${wickets ? ` and ${plural(wickets, 'wicket')}` : ''}` };
   };
 
+  /** The innings in progress, unless the question chose one. */
+  const asked = q.innings ? sides[q.innings - 1]! : (sides.find((s) => q.team !== null && (q.teamBowls ? s.bowlingTeam : s.team) === q.team) ?? side);
+  const notStarted = asked.balls.length === 0 ? plain(`${asked.team} haven't faced a ball yet, so there is nothing to compare in that innings.`) : null;
+  const inInnings = `in the ${asked.team} innings`;
+  const finishedOvers = oversIn(asked.balls).filter((o) => o.finished);
+  const noOverYet = plain(`No over has finished yet ${inInnings}.`);
+  type Over = (typeof finishedOvers)[number];
+  const overText = (o: Over) => `${runs(o.runs)}, ${o.wickets === 0 ? 'no wickets' : plural(o.wickets, 'wicket')}, bowled by ${o.bowler}`;
+  /** "over 5 (2 runs, 1 wicket, bowled by P. Nair)", or all of them if they're level. */
+  const sameOvers = (overs: Over[]) => list(overs.map((o) => `over ${o.over} (${overText(o)})`)) + (overs.length > 1 ? ', which are level' : '');
+  const mostRuns = () => finishedOvers.filter((o) => o.runs === Math.max(...finishedOvers.map((x) => x.runs)));
+
   switch (q.lookup) {
+    case 'best_over': {
+      if (notStarted) return notStarted;
+      if (finishedOvers.length === 0) return noOverYet;
+      if (finishedOvers.length === 1) return plain(`Only one over has finished ${inInnings}. It was ${sameOvers(finishedOvers)}.`);
+      const fewest = Math.min(...finishedOvers.map((o) => o.runs));
+      const cheap = finishedOvers.filter((o) => o.runs === fewest);
+      const forBowlers = cheap.filter((o) => o.wickets === Math.max(...cheap.map((x) => x.wickets)));
+      return plain(`Most runs ${inInnings}: ${sameOvers(mostRuns())}. Best for the bowling side: ${sameOvers(forBowlers)}.`);
+    }
+    case 'biggest_over': {
+      if (notStarted) return notStarted;
+      if (finishedOvers.length === 0) return noOverYet;
+      const top = mostRuns();
+      return { figure: String(top[0]!.runs), answer: `Most runs ${inInnings}: ${sameOvers(top)}.` };
+    }
+    case 'best_partnership': {
+      if (notStarted) return notStarted;
+      const stands = standsIn(asked.balls);
+      const best = Math.max(...stands.map((s) => s.runs));
+      if (best === 0) return plain(`No partnership has made a run yet ${inInnings}.`);
+      const top = stands.filter((s) => s.runs === best);
+      const inProgress = asked === side && !finished && total.wickets < 10;
+      const text = top.map((s) => `${list(s.names)}, ${runs(s.runs)} off ${plural(s.balls, 'ball')}${s.unbroken && inProgress ? ' and still batting' : ''}`);
+      return { figure: String(best), answer: `${top.length === 1 ? 'The biggest partnership' : `${top.length} partnerships are level as the biggest`} ${inInnings}: ${text.join('; ')}.` };
+    }
+    case 'economical_bowler': {
+      if (notStarted) return notStarted;
+      if (finishedOvers.length === 0) return noOverYet;
+      const enough = asked.card.bowling.map((b) => deriveBowlerFigures(asked.balls, b.name)).filter((b) => b.legalBalls >= 12);
+      if (enough.length === 0) return plain(`No bowler has finished 2 overs yet ${inInnings}.`);
+      const top = enough.filter((b) => perBall(b) === Math.min(...enough.map(perBall)));
+      const rate = (perBall(top[0]!) * 6).toFixed(2);
+      return { figure: rate, answer: `${list(top.map((b) => b.name))} ${top.length === 1 ? 'is' : 'are level as'} the most economical ${inInnings}, at ${rate} runs an over: ${top.map((b) => (top.length === 1 ? '' : `${b.name} `) + figures(b)).join('; ')}. Only bowlers with 2 finished overs count.` };
+    }
     case 'score': {
       const asked = q.team ? sides.find((s) => s.team === q.team)! : side;
       if (asked.balls.length === 0) return plain(now === 1 ? `${asked.team} are about to start their chase of ${target}.` : `${asked.team} haven't batted yet. ${side.team} are ${scoreOf(side)} after ${oversOf(side)}.`);
