@@ -35,9 +35,11 @@ export interface InningsScorecard {
  * No fielder is ever recorded by the simulator, so a caught/stumped
  * dismissal can't read "c Bhati b Solanki" -- it reads in plain English
  * instead. Bowled/lbw need no fielder and use real notation. A run-out
- * isn't credited to the bowler, so no bowler is named for it.
+ * isn't credited to the bowler, so no bowler is named for it. Bowlers go by
+ * surname here ("b Solanki"), as on any scorecard.
  */
-function formatDismissal(wicketType: string | null, bowler: string): string {
+function formatDismissal(wicketType: string | null, bowlerName: string): string {
+  const bowler = bowlerName.replace(/^\S+\. /, '');
   switch (wicketType) {
     case 'bowled':
       return `b ${bowler}`;

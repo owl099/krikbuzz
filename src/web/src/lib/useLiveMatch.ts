@@ -19,6 +19,14 @@ const CONFIG = {
   teamB: DEMO_MATCH_CONFIG.teamB,
 };
 
+/** One row of the leaderboard as the server sends it (WS broadcast and GET /leaderboard alike). */
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  name: string;
+  points: number;
+}
+
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'polling';
 
 interface MatchesResponseEntry {
@@ -40,6 +48,7 @@ interface LiveMatchState {
   trackedRound: number | null;
   teamAName: string | null;
   teamBName: string | null;
+  leaderboardEntries: LeaderboardEntry[] | null;
 }
 
 export interface LiveMatchView {
@@ -61,6 +70,10 @@ export interface LiveMatchView {
   thisOver: { over0: number; overDisplay: number; balls: BallMessage[]; runs: number } | null;
   openOver: OpenOver | null;
   currentInningsBalls: BallMessage[];
+  /** Every ball of the round being tracked, both innings. For the moment between a round's last ball and the next round's first, this is still the finished round (while `round` is already the next one). */
+  allRoundBalls: BallMessage[];
+  /** The latest top-50 broadcast over the WS; null until one arrives. A new array for every broadcast. */
+  leaderboardEntries: LeaderboardEntry[] | null;
 }
 
 function wsUrl(matchId: string, since: number): string {
@@ -77,6 +90,7 @@ export function useLiveMatch(matchId: string): LiveMatchView {
     trackedRound: null,
     teamAName: null,
     teamBName: null,
+    leaderboardEntries: null,
   });
 
   const lastSeqRef = useRef<number>(0);
@@ -196,14 +210,19 @@ export function useLiveMatch(matchId: string): LiveMatchView {
         lastActivityRef.current = Date.now();
         armInactivityWatchdog();
 
-        let msg: { type?: string } & Partial<BallMessage>;
+        let msg: { type?: string; entries?: LeaderboardEntry[] };
         try {
           msg = JSON.parse(event.data as string);
         } catch {
           return;
         }
+        if (msg.type === 'leaderboard' && Array.isArray(msg.entries)) {
+          const entries = msg.entries;
+          setState((s) => ({ ...s, leaderboardEntries: entries }));
+          return;
+        }
         if (msg.type !== 'ball') return;
-        applyBall(msg as BallMessage);
+        applyBall(msg as unknown as BallMessage);
       };
 
       ws.onclose = () => {
@@ -298,12 +317,17 @@ export function useLiveMatch(matchId: string): LiveMatchView {
         thisOver: null,
         openOver: null,
         currentInningsBalls: [],
+        allRoundBalls: [],
+        leaderboardEntries: state.leaderboardEntries,
       };
     }
 
     const simState = rebuildRoundState(CONFIG, state.trackedRound, state.roundBalls as RebuildBallLike[]);
+    // Once a round's last ball is in, the replay has already moved on to the
+    // next round's innings 1, while the buffer still holds the finished
+    // round -- match on round too, or its innings 1 would show as the score.
     const currentInningsBalls = state.roundBalls
-      .filter((b) => b.innings === simState.innings)
+      .filter((b) => b.round === simState.round && b.innings === simState.innings)
       .sort((a, b) => a.seq - b.seq);
 
     const scorecard = computeScorecard(currentInningsBalls);
@@ -348,7 +372,7 @@ export function useLiveMatch(matchId: string): LiveMatchView {
       status: state.status,
       errorMessage: state.errorMessage,
       connection: state.connection,
-      hasAnyBallThisRound: state.roundBalls.length > 0,
+      hasAnyBallThisRound: state.roundBalls.some((b) => b.round === simState.round),
       round: simState.round,
       innings: simState.innings,
       target: simState.target,
@@ -363,6 +387,8 @@ export function useLiveMatch(matchId: string): LiveMatchView {
       thisOver,
       openOver,
       currentInningsBalls,
+      allRoundBalls: state.roundBalls,
+      leaderboardEntries: state.leaderboardEntries,
     };
   }, [state]);
 }

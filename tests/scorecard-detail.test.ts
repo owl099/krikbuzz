@@ -91,6 +91,17 @@ describe('deriveInningsScorecard', () => {
       expect(stumped.batting.find((r) => r.name === 'A1')!.status).toEqual({ kind: 'out', text: 'stumped off B1' });
     });
 
+    it('names the bowler by surname', () => {
+      const dismissal = (wicketType: string) =>
+        deriveInningsScorecard(
+          [ball({ seq: 1, batsman: 'A1', nonStriker: 'A2', bowler: 'D. Solanki', isWicket: true, wicketType, dismissedPlayer: 'A1' })],
+          BATTING_ORDER,
+          BOWLERS,
+        ).batting[0]!.status;
+      expect(dismissal('caught')).toEqual({ kind: 'out', text: 'caught off Solanki' });
+      expect(dismissal('bowled')).toEqual({ kind: 'out', text: 'b Solanki' });
+    });
+
     it('run out names no bowler, and can dismiss the striker or the non-striker', () => {
       const strikerRunOut = deriveInningsScorecard(
         [ball({ seq: 1, batsman: 'A1', nonStriker: 'A2', bowler: 'B1', isWicket: true, wicketType: 'run_out', dismissedPlayer: 'A1' })],
