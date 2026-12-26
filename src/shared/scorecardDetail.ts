@@ -38,7 +38,7 @@ export interface InningsScorecard {
  * isn't credited to the bowler, so no bowler is named for it. Bowlers go by
  * surname here ("b Solanki"), as on any scorecard.
  */
-function formatDismissal(wicketType: string | null, bowlerName: string): string {
+export function formatDismissal(wicketType: string | null, bowlerName: string): string {
   const bowler = bowlerName.replace(/^\S+\. /, '');
   switch (wicketType) {
     case 'bowled':

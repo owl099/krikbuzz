@@ -14,6 +14,8 @@ import { moderatorFromEnv } from './chat/moderation.js';
 import { freshLinesFromEnv } from './commentary/fresh.js';
 import { summariesFromEnv } from './summary/summary.js';
 import type { OnBallSent } from './simulator/bowl.js';
+import { pushKeysFromEnv } from './push/keys.js';
+import { createAlerts, createPushSender } from './push/send.js';
 import { seedAdmin } from './db/seed.js';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -61,8 +63,10 @@ const matchConfigs = new Map([[DEMO_MATCH_CONFIG.matchId, demoConfig]]);
 
 const freshLine = freshLinesFromEnv(process.env, { db: chatDb, hub });
 const summarise = summariesFromEnv(process.env, { db: chatDb, hub });
+const pushKeys = pushKeysFromEnv(process.env);
+const alerts = pushKeys && createAlerts({ db: chatDb, send: createPushSender(pushKeys) });
 const onBallSent: OnBallSent = async (sent) => {
-  await Promise.all([freshLine?.(sent), summarise(sent)]);
+  await Promise.all([freshLine?.(sent), summarise(sent), alerts?.(sent)]);
 };
 
 const app = await buildApp({
@@ -71,6 +75,7 @@ const app = await buildApp({
   jwtSecret,
   matchConfigs,
   chatDb,
+  pushPublicKey: pushKeys?.publicKey ?? null,
   onBallSent,
   moderate: moderatorFromEnv(process.env),
   pickLookup: pickerFromEnv(process.env),

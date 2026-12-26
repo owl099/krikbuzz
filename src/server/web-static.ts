@@ -1,8 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
+
+const ROOT_FILES: Record<string, string> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
+};
 
 /**
  * Serves the built web app (`vite build`'s `dist/web`) from the same
@@ -27,6 +33,15 @@ export async function registerWebStatic(app: FastifyInstance): Promise<void> {
       maxAge: '1y',
       immutable: true,
     });
+  }
+
+  // The service worker, manifest and icons, whose names never change: the
+  // browser checks each time, so a new version is picked up straight away.
+  for (const name of readdirSync(webDist)) {
+    const type = ROOT_FILES[path.extname(name)];
+    if (!type) continue;
+    const body = readFileSync(path.join(webDist, name));
+    app.get(`/${name}`, async (_request, reply) => reply.header('Cache-Control', 'no-cache').type(type).send(body));
   }
 
   const indexHtmlPath = path.join(webDist, 'index.html');

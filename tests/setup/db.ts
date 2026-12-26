@@ -11,5 +11,5 @@ export function getTestDb(): { db: Db; close: () => Promise<void> } {
 }
 
 export async function truncateAll(db: Db) {
-  await db.execute(sql`truncate table gemini_requests, innings_summaries, chat, predictions, balls, matches, users restart identity cascade`);
+  await db.execute(sql`truncate table push_subscriptions, gemini_requests, innings_summaries, chat, predictions, balls, matches, users restart identity cascade`);
 }
