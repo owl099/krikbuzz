@@ -275,6 +275,31 @@ describe('predictions, leaderboard and simulate routes', () => {
     });
   });
 
+  describe('GET /api/matches/:id/leaderboard with more than 100 fans', () => {
+    it('returns only the top 100, plus "me" for a signed-in fan ranked 101st', async () => {
+      const token = await signupFan('last-of-101@test.com');
+      const [me] = await db.select().from(users).where(eq(users.email, 'last-of-101@test.com'));
+      const others = await db
+        .insert(users)
+        .values(Array.from({ length: 100 }, (_, i) => ({ email: `fan${i}@lb.test`, passwordHash: 'x', name: `Fan ${i}` })))
+        .returning();
+      await db.insert(predictions).values([
+        ...others.map((u) => ({ matchId: PRED_MATCH, round: 0, userId: u.id, innings: 1, over: 1, bucket: '0-5', points: 10, scoredAt: new Date() })),
+        { matchId: PRED_MATCH, round: 0, userId: me!.id, innings: 1, over: 1, bucket: '11+', points: 3, scoredAt: new Date() },
+      ]);
+
+      const url = `/api/matches/${PRED_MATCH}/leaderboard`;
+      const signedIn = (await app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } })).json();
+      expect(signedIn.entries).toHaveLength(100);
+      expect(signedIn.entries.some((e: any) => e.userId === me!.id)).toBe(false);
+      expect(signedIn.me).toMatchObject({ rank: 101, points: 3, userId: me!.id });
+
+      const guest = (await app.inject({ method: 'GET', url })).json();
+      expect(guest.entries).toHaveLength(100);
+      expect(guest.me).toBeNull();
+    });
+  });
+
   describe('getLeaderboard: a fan ranked outside the returned slice', () => {
     it('still reports their real rank/points via "me", independent of the limit', async () => {
       const passwordHash = await hashPassword('x');
