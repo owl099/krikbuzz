@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react';
 import { chromium, type Browser } from 'playwright';
 import { buildApp } from '../src/server/app.js';
 import { WsHub } from '../src/server/ws/hub.js';
-import { balls } from '../src/server/db/schema.js';
+import { balls, users } from '../src/server/db/schema.js';
 import { toBallMessage, type BallRow } from '../src/shared/types.js';
 import { bowlNextBall, ensureMatchRow } from '../src/server/simulator/bowl.js';
 import { JAIPUR, KOCHI } from '../src/shared/roster.js';
@@ -149,6 +149,27 @@ describe('Chat screen, with a real browser', () => {
     await page.getByText('Up to 5 messages every 10 seconds. Wait a moment.').waitFor();
     expect(await box.inputValue()).toBe('one too many');
     expect(errors).toEqual([]);
+    await done();
+  });
+
+  it('messages an admin deletes disappear from an open screen', async () => {
+    const [asha, ravi] = [await signup('Asha'), await signup('Ravi')];
+    const first = (await say(asha, 'delete just this')).json();
+    await say(asha, 'then all of mine');
+    await say(ravi, 'keep this one');
+    await signup('Boss');
+    await db.update(users).set({ role: 'admin' }).where(eq(users.name, 'Boss'));
+    const boss = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'boss@e2e.test', password: 'hunter22' } })).json();
+    const del = (path: string) => app.inject({ method: 'DELETE', url: `/api/matches/${MATCH}/chat${path}`, headers: { authorization: `Bearer ${boss.token}` } });
+
+    const { page, done } = await open();
+    await page.getByText('delete just this').waitFor();
+    await del(`/${first.id}`);
+    await page.getByText('delete just this').waitFor({ state: 'detached' });
+    expect(await page.getByText('then all of mine').count()).toBe(1);
+    await del(`?userId=${first.userId}`);
+    await page.getByText('then all of mine').waitFor({ state: 'detached' });
+    expect(await page.getByText('keep this one').count()).toBe(1);
     await done();
   });
 

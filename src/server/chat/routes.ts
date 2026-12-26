@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { CHAT_MAX_LENGTH, CHAT_REFUSED, type ChatMessage } from '../../shared/chat.js';
 import type { Db } from '../db/client.js';
 import { chat, matches, users } from '../db/schema.js';
@@ -8,6 +8,7 @@ import type { Moderator } from './moderation.js';
 import { createRateLimiter } from './rate-limit.js';
 
 const LATEST = 50;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Trimmed, with control characters and text-direction overrides removed; null if that leaves nothing to read or too much. */
 export function cleanText(value: unknown): string | null {
@@ -46,6 +47,36 @@ export function registerChatRoutes(app: FastifyInstance, opts: { db: Db; hub: Ws
       const message: ChatMessage = { type: 'chat', id: saved!.id, userId, name, text, ts: saved!.createdAt.toISOString() };
       hub.broadcastChat(matchId, message);
       return reply.code(201).send(message);
+    },
+  );
+
+  app.delete<{ Params: { id: string; messageId: string } }>(
+    '/api/matches/:id/chat/:messageId',
+    { preHandler: app.requireAdmin },
+    async (request, reply) => {
+      const { id: matchId, messageId } = request.params;
+      const deleted = UUID.test(messageId)
+        ? await db.delete(chat).where(and(eq(chat.matchId, matchId), eq(chat.id, messageId))).returning({ id: chat.id })
+        : [];
+      if (deleted.length === 0) return reply.code(404).send({ error: 'Message not found' });
+      hub.broadcastChatDeleted(matchId, { type: 'chat_deleted', id: deleted[0]!.id });
+      return { deleted: 1 };
+    },
+  );
+
+  // Everything one fan wrote in this match. userId is required, so a
+  // mistyped request can't empty the whole chat.
+  app.delete<{ Params: { id: string }; Querystring: { userId?: string } }>(
+    '/api/matches/:id/chat',
+    { preHandler: app.requireAdmin },
+    async (request, reply) => {
+      const matchId = request.params.id;
+      const { userId } = request.query;
+      if (typeof userId !== 'string' || !UUID.test(userId)) return reply.code(400).send({ error: 'userId is required' });
+      if (!(await matchExists(matchId))) return reply.code(404).send({ error: 'Match not found' });
+      const deleted = await db.delete(chat).where(and(eq(chat.matchId, matchId), eq(chat.userId, userId))).returning({ userId: chat.userId });
+      if (deleted[0]) hub.broadcastChatDeleted(matchId, { type: 'chat_deleted', userId: deleted[0].userId });
+      return { deleted: deleted.length };
     },
   );
 

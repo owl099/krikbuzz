@@ -8,5 +8,8 @@ export interface ChatMessage {
   ts: string;
 }
 
+/** An admin removed one message (`id`), or everything one fan wrote (`userId`). */
+export type ChatDeleted = { type: 'chat_deleted' } & ({ id: string } | { userId: string });
+
 export const CHAT_MAX_LENGTH = 300;
 export const CHAT_REFUSED = 'Not sent. This reads as abuse. Go after the shot, not the player.';

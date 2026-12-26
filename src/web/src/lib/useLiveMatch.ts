@@ -5,7 +5,7 @@ import { computeChaseStatus, computeScorecard } from '../../../shared/scorecard.
 import { computeOpenOver, type OpenOver } from '../../../shared/predictions.js';
 import { deriveBatters, deriveBowlerFigures } from '../../../shared/liveDisplay.js';
 import type { BallMessage } from '../../../shared/types.js';
-import type { ChatMessage } from '../../../shared/chat.js';
+import type { ChatDeleted, ChatMessage } from '../../../shared/chat.js';
 import { apiFetch } from './api.js';
 
 const INACTIVITY_TIMEOUT_MS = 10_000;
@@ -82,8 +82,8 @@ function wsUrl(matchId: string, since: number): string {
   return `${proto}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`;
 }
 
-/** `onChat` gets each chat message as it arrives; only the chat screen passes it. */
-export function useLiveMatch(matchId: string, onChat?: (message: ChatMessage) => void): LiveMatchView {
+/** `onChat` gets each chat message, or deletion, as it arrives; only the chat screen passes it. */
+export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | ChatDeleted) => void): LiveMatchView {
   const onChatRef = useRef(onChat);
   useEffect(() => {
     onChatRef.current = onChat;
@@ -225,8 +225,8 @@ export function useLiveMatch(matchId: string, onChat?: (message: ChatMessage) =>
           setState((s) => ({ ...s, leaderboardEntries: entries }));
           return;
         }
-        if (msg.type === 'chat') {
-          onChatRef.current?.(msg as unknown as ChatMessage);
+        if (msg.type === 'chat' || msg.type === 'chat_deleted') {
+          onChatRef.current?.(msg as unknown as ChatMessage | ChatDeleted);
           return;
         }
         if (msg.type !== 'ball') return;

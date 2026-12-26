@@ -1,5 +1,5 @@
 import { ballNumber } from '../../../shared/ballNumber.js';
-import type { ChatMessage } from '../../../shared/chat.js';
+import type { ChatDeleted, ChatMessage } from '../../../shared/chat.js';
 import type { BallMessage } from '../../../shared/types.js';
 
 export interface Marker {
@@ -11,8 +11,8 @@ export interface Marker {
 
 export type FeedItem = { type: 'message'; ts: string; message: ChatMessage } | { type: 'marker'; ts: string; marker: Marker };
 
-/** Enough to give the chat its context without burying a quiet one. */
-const MAX_MARKERS = 12;
+/** Of the markers between two messages, only the latest few show, so fans' messages stay in view. */
+const MAX_MARKERS_IN_A_ROW = 3;
 
 const surname = (name: string) => name.split(' ').pop() ?? name;
 
@@ -37,11 +37,12 @@ export function deriveMarkers(balls: BallMessage[]): Marker[] {
 /** Messages and markers in time order, from `from` (or the oldest message, if that's earlier) onwards. */
 export function buildFeed(messages: ChatMessage[], balls: BallMessage[], from: string): FeedItem[] {
   const start = messages[0] && messages[0].ts < from ? messages[0].ts : from;
-  const markers = deriveMarkers(balls).filter((m) => m.ts >= start).slice(-MAX_MARKERS);
-  return [
+  const markers = deriveMarkers(balls).filter((m) => m.ts >= start);
+  const feed = [
     ...markers.map((marker): FeedItem => ({ type: 'marker', ts: marker.ts, marker })),
     ...messages.map((message): FeedItem => ({ type: 'message', ts: message.ts, message })),
   ].sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+  return feed.filter((item, i) => item.type === 'message' || feed.slice(i + 1, i + 1 + MAX_MARKERS_IN_A_ROW).some((later) => later.type === 'message') || i >= feed.length - MAX_MARKERS_IN_A_ROW);
 }
 
 /** Adds what's new, by id, oldest first. */
@@ -49,4 +50,13 @@ export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[], k
   const byId = new Map([...current, ...incoming].map((m) => [m.id, m]));
   if (byId.size === current.length) return current;
   return [...byId.values()].sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : a.id < b.id ? -1 : 1)).slice(-keep);
+}
+
+export type ChatEvent = ChatMessage | ChatDeleted;
+
+/** One thing that came over the socket: a new message, or one or more taken away. */
+export function applyChatEvent(current: ChatMessage[], event: ChatEvent): ChatMessage[] {
+  if (event.type === 'chat') return mergeMessages(current, [event]);
+  const next = current.filter((m) => ('id' in event ? m.id !== event.id : m.userId !== event.userId));
+  return next.length === current.length ? current : next;
 }

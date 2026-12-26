@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFeed, deriveMarkers, mergeMessages } from '../src/web/src/lib/chatFeed.js';
+import { applyChatEvent, buildFeed, deriveMarkers, mergeMessages } from '../src/web/src/lib/chatFeed.js';
 import type { ChatMessage } from '../src/shared/chat.js';
 import { ballMessage } from './fixtures/ball-message.js';
 
@@ -26,6 +26,22 @@ describe('chat feed', () => {
   it('puts markers between messages by time, from the oldest message on', () => {
     const feed = buildFeed([msg('a', 2.5), msg('b', 4)], balls, at(100));
     expect(feed.map((i) => (i.type === 'marker' ? i.marker.kind : i.message.id))).toEqual(['a', '4', 'b', 'W']);
+  });
+
+  it('shows only the latest 3 of several markers in a row, and every message', () => {
+    const fours = Array.from({ length: 12 }, (_, i) => ballMessage(i + 1, { ts: at(i + 1), ballInOver: i + 1, batsman: 'V. Menon', batterRuns: 4 }));
+    const shown = (messages: ChatMessage[]) =>
+      buildFeed(messages, fours, at(0)).map((i) => (i.type === 'marker' ? i.marker.key.slice(5) : i.message.id));
+    expect(shown([msg('a', 5.5), msg('b', 7.5)])).toEqual(['3', '4', '5', 'a', '6', '7', 'b', '10', '11', '12']);
+    expect(shown([])).toEqual(['10', '11', '12']);
+    expect(shown([msg('z', 20)])).toEqual(['10', '11', '12', 'z']);
+  });
+
+  it('takes away a deleted message, or all of one fan', () => {
+    const other = { ...msg('c', 3), userId: 'v' };
+    const all = [msg('a', 1), msg('b', 2), other];
+    expect(applyChatEvent(all, { type: 'chat_deleted', id: 'a' }).map((m) => m.id)).toEqual(['b', 'c']);
+    expect(applyChatEvent(all, { type: 'chat_deleted', userId: 'u' })).toEqual([other]);
   });
 
   it('merges by id, in time order, without doubling a message that came twice', () => {

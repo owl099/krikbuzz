@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/server/app.js';
 import { createModerator } from '../src/server/chat/moderation.js';
-import { chat } from '../src/server/db/schema.js';
+import { eq } from 'drizzle-orm';
+import { chat, users } from '../src/server/db/schema.js';
 import { bowlNextBall, ensureMatchRow } from '../src/server/simulator/bowl.js';
 import { WsHub } from '../src/server/ws/hub.js';
 import { getTestDb, truncateAll } from './setup/db.js';
@@ -108,6 +109,56 @@ describe('chat routes', () => {
     const texts = (await list()).map((m) => m.text);
     expect(texts).toHaveLength(50);
     expect([texts[0], texts[49]]).toEqual(['m5', 'm54']);
+  });
+
+  describe('deleting, admin only', () => {
+    const del = (token: string | null, path: string) =>
+      app.inject({ method: 'DELETE', url: `/api/matches/${path}`, headers: token ? { authorization: `Bearer ${token}` } : {} });
+    async function admin() {
+      await fan('Boss');
+      await db.update(users).set({ role: 'admin' }).where(eq(users.name, 'Boss'));
+      const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'boss@secret-mail.test', password: 'hunter22' } });
+      return res.json().token as string;
+    }
+
+    it('401 for a guest and 403 for a fan, even for their own message', async () => {
+      const token = await fan('A');
+      const { id, userId } = (await post(token, { text: 'mine' })).json();
+      for (const path of [`${MATCH}/chat/${id}`, `${MATCH}/chat?userId=${userId}`]) {
+        expect((await del(null, path)).statusCode).toBe(401);
+        expect((await del(token, path)).statusCode).toBe(403);
+      }
+      expect(await list()).toHaveLength(1);
+    });
+
+    it('deletes one message and tells open screens, even one far behind', async () => {
+      const token = await fan('A');
+      const { id } = (await post(token, { text: 'one' })).json();
+      await post(token, { text: 'two' });
+      const socket = await watch();
+      (socket as unknown as { bufferedAmount: number }).bufferedAmount = 1_000_000;
+      const boss = await admin();
+      expect((await del(boss, `other/chat/${id}`)).statusCode).toBe(404);
+      expect((await del(boss, `${MATCH}/chat/${id}`)).json()).toEqual({ deleted: 1 });
+      expect(socket.received.map((m) => JSON.parse(m))).toEqual([{ type: 'chat_deleted', id }]);
+      expect((await list()).map((m) => m.text)).toEqual(['two']);
+      expect((await del(boss, `${MATCH}/chat/${id}`)).statusCode).toBe(404);
+      expect((await del(boss, `${MATCH}/chat/nonsense`)).statusCode).toBe(404);
+    });
+
+    it('deletes everything from one fan and nobody else; never the whole chat by mistake', async () => {
+      const [a, b] = [await fan('A'), await fan('B')];
+      const { userId } = (await post(a, { text: 'a1' })).json();
+      await post(a, { text: 'a2' });
+      await post(b, { text: 'b1' });
+      const socket = await watch();
+      const boss = await admin();
+      for (const query of ['', '?userId=', '?userId=x']) expect((await del(boss, `${MATCH}/chat${query}`)).statusCode).toBe(400);
+      expect(await list()).toHaveLength(3);
+      expect((await del(boss, `${MATCH}/chat?userId=${userId}`)).json()).toEqual({ deleted: 2 });
+      expect(socket.received.map((m) => JSON.parse(m))).toEqual([{ type: 'chat_deleted', userId }]);
+      expect((await list()).map((m) => m.text)).toEqual(['b1']);
+    });
   });
 
   it('a flood of chat stuck on a slow AI holds up neither a ball nor its order', async () => {

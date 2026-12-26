@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws';
 import type { BallMessage } from '../../shared/types.js';
-import type { ChatMessage } from '../../shared/chat.js';
+import type { ChatDeleted, ChatMessage } from '../../shared/chat.js';
 import type { LeaderboardEntry } from '../matches/leaderboard.js';
 
 interface Subscriber {
@@ -170,6 +170,14 @@ export class WsHub {
     const data = JSON.stringify(message);
     for (const { socket } of this.subscribersByMatch.get(matchId) ?? []) {
       if (socket.readyState === socket.OPEN && !(socket.bufferedAmount > CHAT_BACKLOG_BYTES)) socket.send(data);
+    }
+  }
+
+  /** Even a client far behind gets this one: it's tiny, and the message must go. */
+  broadcastChatDeleted(matchId: string, message: ChatDeleted): void {
+    const data = JSON.stringify(message);
+    for (const { socket } of this.subscribersByMatch.get(matchId) ?? []) {
+      if (socket.readyState === socket.OPEN) socket.send(data);
     }
   }
 

@@ -50,8 +50,8 @@ function Message({ message, own }: { message: ChatMessage; own: boolean }) {
 
 export function ChatPage() {
   const { auth, logout } = useAuth();
-  const { messages, status, add, refresh } = useChatMessages(MATCH_ID);
-  const live = useLiveMatch(MATCH_ID, add);
+  const { messages, status, apply, refresh } = useChatMessages(MATCH_ID);
+  const live = useLiveMatch(MATCH_ID, apply);
   useChatRefresh(live.connection, refresh);
 
   const [draft, setDraft] = useState('');
@@ -80,7 +80,7 @@ export function ChatPage() {
     setProblem(null);
     followRef.current = true;
     try {
-      add(await apiFetch<ChatMessage>(`/api/matches/${MATCH_ID}/chat`, { method: 'POST', token: auth.token, body: { text } }));
+      apply(await apiFetch<ChatMessage>(`/api/matches/${MATCH_ID}/chat`, { method: 'POST', token: auth.token, body: { text } }));
       setDraft('');
     } catch (err) {
       // Whatever went wrong, the text stays in the box.
