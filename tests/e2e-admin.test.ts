@@ -1,0 +1,160 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { createServer as createViteServer, type ViteDevServer } from 'vite';
+import react from '@vitejs/plugin-react';
+import { chromium, type Browser, type Page } from 'playwright';
+import { buildApp } from '../src/server/app.js';
+import { balls, chat, users } from '../src/server/db/schema.js';
+import { bowlNextBall, ensureMatchRow } from '../src/server/simulator/bowl.js';
+import { WsHub } from '../src/server/ws/hub.js';
+import { JAIPUR, KOCHI } from '../src/shared/roster.js';
+import { toBallMessage, type BallRow } from '../src/shared/types.js';
+import { getTestDb, truncateAll } from './setup/db.js';
+
+const MATCH = 'demo';
+const config = { oversLimit: 20, teamA: JAIPUR, teamB: KOCHI };
+interface Login {
+  token: string;
+  user: { id: string; role: string; name: string };
+}
+
+describe('admin screen, matches list and laptop layout, with a real browser', () => {
+  const { db, close } = getTestDb();
+  let hub: WsHub;
+  let app: FastifyInstance;
+  let vite: ViteDevServer;
+  let browser: Browser;
+  let base: string;
+  let fan: Login;
+  let admin: Login;
+
+  beforeAll(async () => {
+    hub = new WsHub(
+      async (matchId, since) => (await db.select().from(balls).where(and(eq(balls.matchId, matchId), gt(balls.seq, since))).orderBy(asc(balls.seq))).map((row) => toBallMessage(row as unknown as BallRow)),
+      async (matchId) => (await db.select({ max: sql<number>`coalesce(max(${balls.seq}), 0)::int` }).from(balls).where(eq(balls.matchId, matchId)))[0]?.max ?? 0,
+    );
+    app = await buildApp({ db, hub, jwtSecret: 'e2e-secret', matchConfigs: new Map([[MATCH, config]]) });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const api = `127.0.0.1:${(app.server.address() as { port: number }).port}`;
+    vite = await createViteServer({
+      root: fileURLToPath(new URL('../src/web', import.meta.url)),
+      cacheDir: fileURLToPath(new URL('../node_modules/.vite-e2e-admin', import.meta.url)),
+      logLevel: 'error',
+      plugins: [react()],
+      server: { host: '127.0.0.1', port: 0, proxy: { '/api': `http://${api}`, '/ws': { target: `ws://${api}`, ws: true } } },
+    });
+    await vite.listen();
+    base = `http://127.0.0.1:${(vite.httpServer!.address() as { port: number }).port}`;
+    browser = await chromium.launch();
+  }, 60_000);
+  afterAll(async () => {
+    await browser?.close();
+    await vite?.close();
+    await app?.close();
+    await close();
+  });
+  beforeEach(async () => {
+    await truncateAll(db);
+    await ensureMatchRow(db, MATCH, config);
+    for (let i = 0; i < 8; i++) await bowlNextBall({ db, hub, matchId: MATCH, config });
+    const account = (name: string, path: string) => app.inject({ method: 'POST', url: `/api/auth/${path}`, payload: { email: `${name}@example.com`, password: 'password1', name } });
+    fan = (await account('Fan', 'signup')).json();
+    await account('Boss', 'signup');
+    await db.update(users).set({ role: 'admin' }).where(eq(users.email, 'boss@example.com'));
+    admin = (await account('Boss', 'login')).json();
+    await db.insert(chat).values(['first', 'second', 'third'].map((text, i) => ({ matchId: MATCH, userId: i < 2 ? fan.user.id : admin.user.id, text, createdAt: new Date(1_800_000_000_000 + i) })));
+  });
+
+  async function open(path: string, as: Login | null, width = 390): Promise<Page> {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    if (as) await page.addInitScript((auth) => localStorage.setItem('krikbuzz:auth', JSON.stringify(auth)), as);
+    await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' });
+    return page;
+  }
+  const texts = async () => (await db.select().from(chat).orderBy(asc(chat.createdAt))).map((m) => m.text);
+  const howManyBalls = async () => (await db.select().from(balls)).length;
+
+  it('the server refuses every admin request from a fan (403) and a guest (401)', async () => {
+    const [message] = await db.select().from(chat);
+    const requests = [
+      ['GET', '/api/admin/ping'],
+      ['POST', `/api/matches/${MATCH}/simulate`],
+      ['DELETE', `/api/matches/${MATCH}/chat/${message!.id}`],
+      ['DELETE', `/api/matches/${MATCH}/chat?userId=${fan.user.id}`],
+    ] as const;
+    for (const [method, url] of requests) {
+      expect((await app.inject({ method, url, headers: { authorization: `Bearer ${fan.token}` } })).statusCode).toBe(403);
+      expect((await app.inject({ method, url })).statusCode).toBe(401);
+    }
+    expect(await howManyBalls()).toBe(8);
+    expect(await texts()).toEqual(['first', 'second', 'third']);
+  });
+
+  it('a fan sees no admin tools, not even after changing the role saved in the browser', async () => {
+    for (const role of ['fan', 'admin']) {
+      const page = await open('/admin', { ...fan, user: { ...fan.user, role } });
+      await page.getByText('Only admins can open this page.').waitFor();
+      expect(await page.getByRole('button').count()).toBe(0);
+      await page.close();
+    }
+    const live = await open('/', fan);
+    await live.getByRole('button', { name: 'Fan' }).click();
+    await live.getByRole('menuitem', { name: 'Log out' }).waitFor();
+    expect(await live.getByRole('menuitem', { name: 'Admin' }).count()).toBe(0);
+    await live.close();
+    const guest = await open('/admin', null);
+    await guest.getByText('Log in as an admin to open this page.').waitFor();
+    await guest.close();
+  }, 30_000);
+
+  it('an admin gets there from the menu, bowls a ball and deletes messages', async () => {
+    const page = await open('/', admin);
+    await page.getByRole('button', { name: 'Boss' }).click();
+    await page.getByRole('menuitem', { name: 'Admin' }).click();
+    await page.getByRole('button', { name: 'Bowl a ball now' }).click();
+    await page.getByText('Ball bowled.').waitFor();
+    expect(await howManyBalls()).toBe(9);
+    await page.getByText('No. 9').waitFor();
+
+    const row = (text: string) => page.locator('li').filter({ hasText: text });
+    await row('third').getByRole('button', { name: 'Delete' }).click();
+    expect(await texts()).toHaveLength(3); // the first tap only asks
+    await row('third').getByRole('button', { name: 'Delete this message' }).click();
+    await page.getByText('Message deleted.').waitFor();
+    expect(await texts()).toEqual(['first', 'second']);
+    await row('first').getByRole('button', { name: 'Delete' }).click();
+    await row('first').getByRole('button', { name: 'Delete all from Fan' }).click();
+    await page.getByText('No messages.').waitFor();
+    expect(await texts()).toEqual([]);
+    await page.close();
+  }, 30_000);
+
+  it('the matches list shows the score and opens the match', async () => {
+    const page = await open('/matches', null);
+    await page.getByRole('heading', { name: 'Jaipur v Kochi Tides' }).waitFor();
+    const { score } = (await app.inject('/api/matches')).json().matches[0];
+    await page.getByText(`${score.runs}/${score.wickets}`, { exact: true }).waitFor();
+    await page.getByText('Open match centre').click();
+    await page.getByRole('log', { name: 'Ball by ball' }).waitFor();
+    await page.getByRole('link', { name: 'Matches' }).click();
+    await page.getByRole('heading', { name: 'Matches', exact: true }).waitFor();
+    await page.close();
+  }, 30_000);
+
+  it('puts the balls beside the score on a laptop, below it on a phone, and nothing sticks out sideways', async () => {
+    for (const [width, beside] of [[1366, true], [390, false]] as const) {
+      const page = await open('/', null, width);
+      const widget = (await page.getByRole('region', { name: 'Predict the next over' }).boundingBox())!;
+      const log = (await page.getByRole('log', { name: 'Ball by ball' }).boundingBox())!;
+      expect(log.x > widget.x + widget.width - 1).toBe(beside);
+      if (!beside) expect(log.y).toBeGreaterThanOrEqual(widget.y + widget.height);
+      for (const path of ['/', '/matches', '/card', '/predict', '/chat', '/ask', '/summary', '/login']) {
+        await page.goto(`${base}${path}`, { waitUntil: 'load' });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      }
+      await page.close();
+    }
+  }, 60_000);
+});

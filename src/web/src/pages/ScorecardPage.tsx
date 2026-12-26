@@ -36,49 +36,51 @@ function InningsCard({ tab }: { tab: InningsTab<BallMessage> }) {
 
   return (
     <>
-      <table className={tableClass}>
-        <TableHead columns={['Batting', 'R', 'B', 'SR']} />
-        <tbody>
-          {batted.map((row) => (
-            <tr key={row.name}>
+      <div className="flex flex-col gap-3">
+        <table className={tableClass}>
+          <TableHead columns={['Batting', 'R', 'B', 'SR']} />
+          <tbody>
+            {batted.map((row) => (
+              <tr key={row.name}>
+                <th scope="row" className={`${CELL} text-left font-semibold`}>
+                  {row.name}
+                  <br />
+                  <span className="text-[14px] font-normal text-muted">
+                    {row.status.kind === 'out' ? row.status.text : 'not out'}
+                  </span>
+                </th>
+                <td className={`${NUM} font-bold`}>{row.runs}</td>
+                <td className={NUM}>{row.balls}</td>
+                <td className={NUM}>{row.strikeRate?.toFixed(1)}</td>
+              </tr>
+            ))}
+            <tr>
               <th scope="row" className={`${CELL} text-left font-semibold`}>
-                {row.name}
-                <br />
-                <span className="text-[14px] font-normal text-muted">
-                  {row.status.kind === 'out' ? row.status.text : 'not out'}
-                </span>
+                Extras
               </th>
-              <td className={`${NUM} font-bold`}>{row.runs}</td>
-              <td className={NUM}>{row.balls}</td>
-              <td className={NUM}>{row.strikeRate?.toFixed(1)}</td>
+              <td className={`${NUM} font-bold`}>{card.extras}</td>
+              <td className={NUM} />
+              <td className={NUM} />
             </tr>
-          ))}
-          <tr>
-            <th scope="row" className={`${CELL} text-left font-semibold`}>
-              Extras
-            </th>
-            <td className={`${NUM} font-bold`}>{card.extras}</td>
-            <td className={NUM} />
-            <td className={NUM} />
-          </tr>
-          <tr>
-            <th scope="row" className={`${CELL} text-left font-bold`}>
-              Total, {card.total.oversDisplay} ov
-            </th>
-            <td className={`${NUM} font-bold`}>
-              {card.total.runs}/{card.total.wickets}
-            </td>
-            <td className={NUM} />
-            <td className={`${NUM} font-bold`}>{card.total.runRate.toFixed(2)}</td>
-          </tr>
-        </tbody>
-      </table>
+            <tr>
+              <th scope="row" className={`${CELL} text-left font-bold`}>
+                Total, {card.total.oversDisplay} ov
+              </th>
+              <td className={`${NUM} font-bold`}>
+                {card.total.runs}/{card.total.wickets}
+              </td>
+              <td className={NUM} />
+              <td className={`${NUM} font-bold`}>{card.total.runRate.toFixed(2)}</td>
+            </tr>
+          </tbody>
+        </table>
 
-      {yetToBat.length > 0 && (
-        <p className="m-0 text-[14px] text-muted">
-          <span className="font-semibold">Yet to bat:</span> {yetToBat.join(', ')}
-        </p>
-      )}
+        {yetToBat.length > 0 && (
+          <p className="m-0 text-[14px] text-muted">
+            <span className="font-semibold">Yet to bat:</span> {yetToBat.join(', ')}
+          </p>
+        )}
+      </div>
 
       <table className={tableClass}>
         <TableHead columns={['Bowling', 'O', 'R', 'W']} />
@@ -139,7 +141,7 @@ export function ScorecardPage() {
           })}
         </div>
 
-        <div role="tabpanel" id="innings-panel" aria-labelledby={`innings-tab-${selected.innings}`} className="flex flex-col gap-3">
+        <div role="tabpanel" id="innings-panel" aria-labelledby={`innings-tab-${selected.innings}`} className={`flex flex-col gap-3 ${selected.balls.length > 0 ? 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-8' : ''}`}>
           {selected.balls.length > 0 ? (
             <InningsCard tab={selected} />
           ) : (

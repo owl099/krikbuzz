@@ -40,7 +40,7 @@ export function LoginPage() {
 
   return (
     <div
-      className="mx-auto flex h-full max-w-[390px] flex-col overflow-hidden font-mukta text-[15px] leading-[1.4] text-white"
+      className="mx-auto flex h-full max-w-[390px] lg:max-w-[480px] flex-col overflow-hidden font-mukta text-[15px] leading-[1.4] text-white"
       style={{ background: 'linear-gradient(165deg, #052630 0%, #0F5C69 85%)' }}
     >
       <header className="relative h-[330px] flex-none overflow-hidden">

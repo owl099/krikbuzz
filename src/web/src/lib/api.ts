@@ -11,7 +11,9 @@ export async function apiFetch<T>(
   path: string,
   opts: { method?: string; body?: unknown; token?: string | null } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {};
+  // The server refuses a request that promises JSON and sends none.
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.token) headers.authorization = `Bearer ${opts.token}`;
 
   const res = await fetch(path, {

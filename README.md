@@ -1,8 +1,8 @@
 # Krikbuzz Live
 
 A real-time cricket match centre: live score and ball-by-ball commentary, a
-scorecard, over-by-over predictions with a leaderboard, fan chat, and "Ask the
-match". A demo match between Jaipur and Kochi Tides runs all the time, one ball
+scorecard, over-by-over predictions with a leaderboard, fan chat, "Ask the
+match", and a short summary when an innings ends. A demo match between Jaipur and Kochi Tides runs all the time, one ball
 every 2.5 seconds.
 
 Live: https://krikbuzz-production-46bc22c7.up.railway.app
@@ -26,7 +26,7 @@ npm run dev:web      # the web app, in a second terminal
 
 `GROQ_API_KEY` and `GEMINI_API_KEY` are optional. Without them everything still
 works: chat is checked by the word list, every ball keeps its ready-made line,
-and Ask the match answers the common questions.
+innings summaries are ready-made, and Ask the match answers the common questions.
 
 ## How it works
 
@@ -40,6 +40,11 @@ and Ask the match answers the common questions.
 - **Predictions.** An over locks the moment any ball of it is bowled, wides
   included. Points are given once, in the same transaction as the over's last ball.
 - **Chat.** A word list checks every message, then an AI model on Groq.
+- **Admins.** The Admin page (in the menu under your name) shows whether the match
+  is running, bowls an extra ball and deletes chat messages. The server checks the
+  role on every request, so a fan gets a 403 whatever their browser says. The
+  demo match starts by itself with the server.
+- **Screens.** Built for phones, with a simple two-column layout on laptops.
 
 ## Commentary
 
@@ -115,5 +120,7 @@ out-of-order balls and how long delivery took. GitHub runs it every 6 hours.
 
 ## Not built yet
 
-Redis fan-out for several servers, the matches list, and the microphone button
-on Ask the match.
+- Redis fan-out, so more than one server can send balls. Tested with 50 fans on one.
+- Pausing the demo match or choosing the next ball from the Admin page.
+- The microphone button on Ask the match, wicket alerts and offline mode.
+- More than one match: the list shows the one demo match.

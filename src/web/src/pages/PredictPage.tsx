@@ -42,29 +42,31 @@ export function PredictPage() {
 
   return (
     <MatchPage title="Call the over" live={live}>
-      <main className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pt-3.5">
-        <PredictWidget matchId={MATCH_ID} openOver={openOver} myPicks={myPicks} large />
+      <main className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pt-3.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
+        <div className="contents lg:flex lg:flex-col lg:gap-3.5">
+          <PredictWidget matchId={MATCH_ID} openOver={openOver} myPicks={myPicks} large />
 
-        {(current || lastScored) && (
-          <section aria-label="Your picks" className="grid flex-none grid-cols-2 gap-2.5">
-            {current?.kind === 'locked' && (
-              <PickCard title={`Over ${current.pick.over}, locked`} value={bucketLabel(current.pick.bucket)}>
-                {pluralize(current.runsSoFar, 'run')} so far, {pluralize(current.ballsLeft, 'ball')} left
-              </PickCard>
-            )}
-            {current?.kind === 'not_bowled' && (
-              <PickCard title={`Over ${current.pick.over}`} value={bucketLabel(current.pick.bucket)}>
-                Over not bowled, no points
-              </PickCard>
-            )}
-            {lastScored && (
-              <PickCard title={`Over ${lastScored.over}, scored`} value={`+${lastScored.points}`} highlight>
-                You said {bucketLabel(lastScored.bucket)}
-                {lastScored.actualRuns !== null && `, it went for ${lastScored.actualRuns}`}
-              </PickCard>
-            )}
-          </section>
-        )}
+          {(current || lastScored) && (
+            <section aria-label="Your picks" className="grid flex-none grid-cols-2 gap-2.5">
+              {current?.kind === 'locked' && (
+                <PickCard title={`Over ${current.pick.over}, locked`} value={bucketLabel(current.pick.bucket)}>
+                  {pluralize(current.runsSoFar, 'run')} so far, {pluralize(current.ballsLeft, 'ball')} left
+                </PickCard>
+              )}
+              {current?.kind === 'not_bowled' && (
+                <PickCard title={`Over ${current.pick.over}`} value={bucketLabel(current.pick.bucket)}>
+                  Over not bowled, no points
+                </PickCard>
+              )}
+              {lastScored && (
+                <PickCard title={`Over ${lastScored.over}, scored`} value={`+${lastScored.points}`} highlight>
+                  You said {bucketLabel(lastScored.bucket)}
+                  {lastScored.actualRuns !== null && `, it went for ${lastScored.actualRuns}`}
+                </PickCard>
+              )}
+            </section>
+          )}
+        </div>
 
         <Leaderboard board={board} signedIn={auth !== null} />
       </main>

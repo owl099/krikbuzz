@@ -107,7 +107,7 @@ export function ChatPage() {
           const el = e.currentTarget;
           followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
         }}
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-1 pt-3.5"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-1 pt-3.5 lg:px-[140px]"
       >
         {status === 'loading' && <p className="m-0 text-center text-muted">Loading messages…</p>}
         {status === 'error' && (
@@ -137,11 +137,11 @@ export function ChatPage() {
         )}
       </main>
 
-      <p aria-live="polite" className={`m-0 flex-none px-4 pt-1.5 font-semibold ${problem ? 'text-wicket' : 'text-muted'}`}>
+      <p aria-live="polite" className={`m-0 flex-none px-4 pt-1.5 font-semibold lg:px-[140px] ${problem ? 'text-wicket' : 'text-muted'}`}>
         {problem ?? (auth ? LIMIT_NOTE : 'Anyone can read. Log in to join in.')}
       </p>
       {auth ? (
-        <form onSubmit={send} className="flex flex-none gap-2 px-4 py-2.5">
+        <form onSubmit={send} className="flex flex-none gap-2 px-4 py-2.5 lg:px-[140px]">
           <input
             type="text"
             aria-label="Your message"
@@ -166,7 +166,7 @@ export function ChatPage() {
           </button>
         </form>
       ) : (
-        <div className="flex-none px-4 py-2.5">
+        <div className="flex-none px-4 py-2.5 lg:px-[140px]">
           <Link
             to="/login"
             state={{ from: '/chat' }}

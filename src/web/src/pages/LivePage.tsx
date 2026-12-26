@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useLiveMatch } from '../lib/useLiveMatch.js';
 import { useInningsSummary } from '../lib/useInningsSummary.js';
 import { useMyPicks } from '../lib/useMyPicks.js';
@@ -25,7 +26,7 @@ export function LivePage() {
 
   if (live.status === 'loading') {
     return (
-      <div className="mx-auto flex h-full max-w-[390px] flex-col bg-white">
+      <div className="mx-auto flex h-full max-w-[390px] lg:max-w-[960px] flex-col bg-white">
         <LoadingState />
       </div>
     );
@@ -33,7 +34,7 @@ export function LivePage() {
 
   if (live.status === 'error') {
     return (
-      <div className="mx-auto flex h-full max-w-[390px] flex-col bg-white">
+      <div className="mx-auto flex h-full max-w-[390px] lg:max-w-[960px] flex-col bg-white">
         <ErrorState message={live.errorMessage ?? 'Could not load the match.'} />
       </div>
     );
@@ -45,7 +46,7 @@ export function LivePage() {
       : `${live.battingTeamName} batting`;
 
   return (
-    <div className="mx-auto flex h-full max-w-[390px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink">
+    <div className="mx-auto flex h-full max-w-[390px] lg:max-w-[960px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink">
       <header
         className="relative flex-none overflow-hidden px-5 pb-4 pt-3 text-white"
         style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}
@@ -80,7 +81,12 @@ export function LivePage() {
             <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
             {connectionLabel(live.connection)}
           </span>
-          <HeaderPill />
+          <div className="flex items-center gap-2">
+            <Link to="/matches" className="rounded-full bg-peacock-deep px-3 py-1 text-[14px] font-semibold text-white no-underline">
+              Matches
+            </Link>
+            <HeaderPill />
+          </div>
         </div>
 
         <h1 className="relative mt-0.5 text-[16px] font-semibold leading-[1.3]">{headline}</h1>
@@ -115,39 +121,41 @@ export function LivePage() {
       {!live.hasAnyBallThisRound ? (
         <EmptyMatchState teamA={live.battingTeamName ?? ''} teamB={live.bowlingTeamName ?? ''} />
       ) : (
-        <>
-          <section aria-label="At the crease" className="flex flex-none gap-3 bg-soft px-5 py-2.5">
-            <div className="flex flex-1 flex-col">
-              {live.batters.map((b) => (
-                <span key={b.name} className="font-semibold">
-                  {b.name} {b.runs} ({b.balls})
-                </span>
-              ))}
-            </div>
-            {live.bowlerFigures && (
-              <div className="flex flex-col text-right">
-                <span className="font-semibold">{live.bowlerFigures.name}</span>
-                <span className="text-muted">
-                  {live.bowlerFigures.wickets} for {live.bowlerFigures.runsConceded} in {live.bowlerFigures.oversDisplay}
-                </span>
+        <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+          <div className="flex-none lg:overflow-y-auto">
+            <section aria-label="At the crease" className="flex flex-none gap-3 bg-soft px-5 py-2.5">
+              <div className="flex flex-1 flex-col">
+                {live.batters.map((b) => (
+                  <span key={b.name} className="font-semibold">
+                    {b.name} {b.runs} ({b.balls})
+                  </span>
+                ))}
               </div>
-            )}
-          </section>
-
-          {live.thisOver && (
-            <section aria-label="This over" className="flex flex-none items-center gap-2 px-5 pb-2.5 pt-3">
-              <span className="mr-1 whitespace-nowrap font-semibold">Over {live.thisOver.overDisplay}</span>
-              {live.thisOver.balls.map((ball) => (
-                <BallChip key={ball.seq} ball={ball} />
-              ))}
-              <span className="ml-auto whitespace-nowrap font-semibold">{pluralize(live.thisOver.runs, 'run')}</span>
+              {live.bowlerFigures && (
+                <div className="flex flex-col text-right">
+                  <span className="font-semibold">{live.bowlerFigures.name}</span>
+                  <span className="text-muted">
+                    {live.bowlerFigures.wickets} for {live.bowlerFigures.runsConceded} in {live.bowlerFigures.oversDisplay}
+                  </span>
+                </div>
+              )}
             </section>
-          )}
 
-          <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} />
+            {live.thisOver && (
+              <section aria-label="This over" className="flex flex-none items-center gap-2 px-5 pb-2.5 pt-3">
+                <span className="mr-1 whitespace-nowrap font-semibold">Over {live.thisOver.overDisplay}</span>
+                {live.thisOver.balls.map((ball) => (
+                  <BallChip key={ball.seq} ball={ball} />
+                ))}
+                <span className="ml-auto whitespace-nowrap font-semibold">{pluralize(live.thisOver.runs, 'run')}</span>
+              </section>
+            )}
+
+            <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} />
+          </div>
 
           <BallLog balls={live.currentInningsBalls} />
-        </>
+        </div>
       )}
 
       <BottomNav />

@@ -58,7 +58,7 @@ export function AskPage() {
 
   return (
     <MatchPage title="Ask the match" live={live}>
-      <main ref={listRef} role="log" aria-label="Questions and answers" className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pb-1 pt-4">
+      <main ref={listRef} role="log" aria-label="Questions and answers" className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pb-1 pt-4 lg:px-[140px]">
         {asked.length === 0 && <p className="m-0 text-[17px] text-muted">Ask about the score, a player or an over, in English, Hindi or Hinglish.</p>}
         {asked.map(({ id, question, answer }) => (
           <div key={id} className="flex flex-none flex-col gap-3.5">
@@ -76,7 +76,7 @@ export function AskPage() {
         ))}
       </main>
 
-      <div role="group" aria-label="Suggested questions" className="flex flex-none flex-wrap gap-2 px-4 pt-2">
+      <div role="group" aria-label="Suggested questions" className="flex flex-none flex-wrap gap-2 px-4 pt-2 lg:px-[140px]">
         {ASK_SUGGESTIONS.map((question) => (
           <button
             key={question}
@@ -89,10 +89,10 @@ export function AskPage() {
           </button>
         ))}
       </div>
-      <p aria-live="polite" className={`m-0 flex-none px-4 font-semibold text-wicket ${problem ? 'pt-1.5' : ''}`}>
+      <p aria-live="polite" className={`m-0 flex-none px-4 font-semibold text-wicket lg:px-[140px] ${problem ? 'pt-1.5' : ''}`}>
         {problem}
       </p>
-      <form onSubmit={submit} className="flex flex-none gap-2 px-4 py-2.5">
+      <form onSubmit={submit} className="flex flex-none gap-2 px-4 py-2.5 lg:px-[140px]">
         <input
           type="text"
           aria-label="Your question"

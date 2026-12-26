@@ -59,8 +59,13 @@ export function HeaderPill() {
         <div
           ref={menuRef}
           role="menu"
-          className="absolute right-0 top-[calc(100%+6px)] min-w-[140px] rounded-input bg-white py-1 text-ink shadow-lg"
+          className="absolute right-0 top-[calc(100%+6px)] z-10 min-w-[140px] rounded-input bg-white py-1 text-ink shadow-lg"
         >
+          {auth.user.role === 'admin' && (
+            <Link to="/admin" role="menuitem" className="block px-4 py-2.5 font-mukta text-[15px] font-semibold text-ink no-underline">
+              Admin
+            </Link>
+          )}
           <button
             type="button"
             role="menuitem"

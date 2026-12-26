@@ -11,7 +11,7 @@ export function SummaryPage() {
 
   if (!summary) {
     return (
-      <div className="mx-auto flex h-full max-w-[390px] flex-col bg-white">
+      <div className="mx-auto flex h-full max-w-[390px] lg:max-w-[720px] flex-col bg-white">
         {status === 'loading' && <LoadingState />}
         {status === 'error' && <ErrorState message="Could not load the innings summary." />}
         {status === 'ready' && (
@@ -37,7 +37,7 @@ export function SummaryPage() {
 
   return (
     <div
-      className="mx-auto flex h-full max-w-[390px] flex-col overflow-y-auto font-mukta text-[15px] leading-[1.4] text-white"
+      className="mx-auto flex h-full max-w-[390px] lg:max-w-[720px] flex-col overflow-y-auto font-mukta text-[15px] leading-[1.4] text-white"
       style={{ background: 'linear-gradient(165deg, #052630 0%, #0F5C69 85%)' }}
     >
       <header className="relative box-border min-h-[290px] flex-none overflow-hidden px-6 py-5">
