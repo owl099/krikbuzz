@@ -139,15 +139,22 @@ export async function startSimulator(opts: {
     }
   }
 
-  async function ensureMatchRowAndTryLock(): Promise<boolean> {
+  async function tryLockAndEnsureMatchRow(): Promise<boolean> {
+    if (!(await tryAcquireLock())) return false;
+    // Only once the lock is ours: during a deploy the old server is still
+    // bowling with its own team lists, and must not bowl in a round started
+    // for the new ones.
     try {
       await ensureMatchRow(db, matchId, config);
+      return true;
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('[simulator] failed to ensure match row', err);
+      await endQuietly(lockConn);
+      lockConn = null;
+      lockBackendPid = null;
       return false;
     }
-    return tryAcquireLock();
   }
 
   // Recursive setTimeout (not setInterval) so a slow tick can never overlap
@@ -186,7 +193,7 @@ export async function startSimulator(opts: {
   // is stopped, instead of giving up.
   async function acquireThenRun() {
     while (!stopped) {
-      if (await ensureMatchRowAndTryLock()) {
+      if (await tryLockAndEnsureMatchRow()) {
         running = true;
         timer = setTimeout(loop, tickMs);
         return;
@@ -195,7 +202,7 @@ export async function startSimulator(opts: {
     }
   }
 
-  const acquiredImmediately = await ensureMatchRowAndTryLock();
+  const acquiredImmediately = await tryLockAndEnsureMatchRow();
   if (acquiredImmediately) {
     running = true;
     timer = setTimeout(loop, tickMs);

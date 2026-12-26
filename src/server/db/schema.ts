@@ -27,6 +27,8 @@ export const matches = pgTable('matches', {
   innings: integer('innings').notNull().default(1),
   target: integer('target'),
   round: integer('round').notNull().default(0),
+  /** The team lists this round is played with, see rosterOf in simulator/bowl.ts. */
+  roster: text('roster'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

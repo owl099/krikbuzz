@@ -58,7 +58,7 @@ export function problemWithLine(line: string, outcome: Outcome): string | null {
 }
 
 /** How high, far, fast or hard the ball went is never stored; nor is a ball that gives a run something that "does not count". */
-const FLIGHT = /\b(up it goes|in the air|all the way (to|for)|sends? it|out of the (playing area|ground)|clears|reach|rattl|shatter|smash|destr|disarray|knocks?|not count|without a stroke|none to)/i;
+const FLIGHT = /\b(up it goes|in the air|all the way (to|for)|sends? it|out of the (playing area|ground)|clears|reach|rattl|shatter|smash|destr|disarray|knocks?|flash|jiffy|blink|launch|hoist|heav(es|ed|ing)|tonk|belts|bludgeon|dispatch|muscl|whack|wallop|bash|clobber|slams?\b|slamm|deposit|disappear|rocket|thunder|crack(s|ed|ing)?\b|skie[sd]|lifts?\b|lifted|upstairs|orbit|sky\b|creams|murder|crunch|not count|without a stroke|none to)/i;
 
 const WICKETS = new Set<Outcome>(['bowled', 'caught', 'lbw', 'run_out', 'stumped']);
 

@@ -20,7 +20,10 @@ export interface SentBall {
   ball: BallRow;
   battingTeam: string;
   /** This innings up to and including the ball. */
-  inningsBalls: Pick<BallRow, 'seq' | 'isLegal' | 'batterRuns' | 'extraRuns' | 'isWicket'>[];
+  inningsBalls: BallRow[];
+  /** Null in the first innings. */
+  target: number | null;
+  oversLimit: number;
 }
 /** Told about each ball once it has been sent. Not waited for, and must never throw. */
 export type OnBallSent = (sent: SentBall) => Promise<void>;
@@ -95,8 +98,8 @@ export async function bowlNextBall(opts: {
       await scoreOver(tx, matchId, overEnded);
     }
 
-    const inningsBalls = [...roundBalls.filter((b) => b.innings === state.innings), inserted!];
-    return { inserted, inningsBalls, battingTeam: state.battingTeam.name, overEnded, roundStarted: nextState.round > roundBefore ? nextState.round : null };
+    const inningsBalls = [...roundBalls.filter((b) => b.innings === state.innings), inserted!] as BallRow[];
+    return { inserted, inningsBalls, battingTeam: state.battingTeam.name, target: state.target, overEnded, roundStarted: nextState.round > roundBefore ? nextState.round : null };
   });
 
   // Save first, then send: the transaction above already committed by now.
@@ -117,7 +120,7 @@ export async function bowlNextBall(opts: {
         archive: archiveRanDuring(matchId, startedAt),
       }),
     );
-    void opts.onBallSent?.({ matchId, ball: result.inserted, battingTeam: result.battingTeam, inningsBalls: result.inningsBalls });
+    void opts.onBallSent?.({ matchId, ball: result.inserted, battingTeam: result.battingTeam, inningsBalls: result.inningsBalls, target: result.target, oversLimit: config.oversLimit });
   }
   if (result.overEnded) {
     const { entries } = await getLeaderboard(db, matchId, { limit: LEADERBOARD_BROADCAST_LIMIT });
@@ -200,13 +203,14 @@ async function scoreOver(tx: Tx, matchId: string, overEnded: OverEnded): Promise
 
 /**
  * Creates the match row on its very first boot. If it already exists but
- * was saved with a different `oversLimit` than the current config (e.g.
- * the demo match's length changed between deploys), updates it and starts
- * a fresh round under the new limit — continuing a round partway through
- * under a since-changed overs limit would be inconsistent, and the old
- * round's balls stay right where they are, to be archived in time like any
- * other old round.
+ * was saved with a different `oversLimit` or different team lists than the
+ * current config, updates it and starts a fresh round: a round is replayed
+ * with the config, so carrying on under a changed one would rewrite who
+ * bowled and batted. The old round's balls stay right where they are, to be
+ * archived in time like any other old round.
  */
+const rosterOf = ({ teamA, teamB }: MatchConfig) => JSON.stringify([teamA, teamB].map((t) => [t.name, t.battingOrder, t.bowlers]));
+
 export async function ensureMatchRow(db: Db, matchId: string, config: MatchConfig): Promise<void> {
   const existing = await db.query.matches.findFirst({ where: eq(matches.id, matchId) });
 
@@ -222,19 +226,22 @@ export async function ensureMatchRow(db: Db, matchId: string, config: MatchConfi
         innings: 1,
         target: null,
         round: 0,
+        roster: rosterOf(config),
       })
       .onConflictDoNothing({ target: matches.id });
     return;
   }
 
-  if (existing.oversLimit !== config.oversLimit) {
+  const roster = rosterOf(config);
+  if (existing.oversLimit !== config.oversLimit || existing.roster !== roster) {
     await db
       .update(matches)
       .set({
         oversLimit: config.oversLimit,
+        roster,
         innings: 1,
         target: null,
-        round: existing.round + 1,
+        round: sql`${matches.round} + 1`,
         status: 'live',
       })
       .where(eq(matches.id, matchId));

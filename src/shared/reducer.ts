@@ -64,7 +64,7 @@ export interface MatchConfig {
   teamB: TeamRoster;
 }
 
-const MAX_OVERS_PER_BOWLER = 4;
+export const MAX_OVERS_PER_BOWLER = 4;
 const WICKET_TYPES: WicketType[] = ['bowled', 'caught', 'lbw', 'run_out', 'stumped'];
 
 export function createInningsState(): InningsState {
@@ -98,19 +98,18 @@ export function createInitialMatchState(round: number, config: MatchConfig, seq 
   };
 }
 
+/**
+ * Whoever has bowled fewest overs, in list order, but never the bowler of the
+ * last over: sharing overs evenly means it can't be left with only someone
+ * who has just bowled. Throws rather than break a law of the game.
+ */
 function pickNextBowler(current: InningsState, bowlers: string[]): string {
-  const underQuota = (name: string) => (current.bowlerOvers.get(name) ?? 0) < MAX_OVERS_PER_BOWLER;
-
-  const notLastOver = bowlers.filter((name) => underQuota(name) && name !== current.lastOverBowler);
-  if (notLastOver.length > 0) return notLastOver[0]!;
-
-  const anyUnderQuota = bowlers.filter(underQuota);
-  if (anyUnderQuota.length > 0) return anyUnderQuota[0]!;
-
-  // Should not happen given overs_limit <= 4 * bowlers.length, but fail soft.
-  return [...bowlers].sort(
-    (a, b) => (current.bowlerOvers.get(a) ?? 0) - (current.bowlerOvers.get(b) ?? 0),
-  )[0]!;
+  const oversOf = (name: string) => current.bowlerOvers.get(name) ?? 0;
+  const [next] = bowlers
+    .filter((name) => oversOf(name) < MAX_OVERS_PER_BOWLER && name !== current.lastOverBowler)
+    .sort((a, b) => oversOf(a) - oversOf(b));
+  if (next === undefined) throw new Error(`No bowler may bowl over ${current.overNumber + 1}: ${bowlers.length} bowlers, ${MAX_OVERS_PER_BOWLER} overs each at most`);
+  return next;
 }
 
 // Tuned (see tests/ball-odds.test.ts) to land around 8 runs/over and 6-7

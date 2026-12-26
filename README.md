@@ -35,6 +35,8 @@ and Ask the match answers the common questions.
   Nothing else (chat, AI, archiving) can hold a ball back.
 - **State from data.** Score, strike, bowlers and target are always worked out
   from the saved balls, by the same code on the server and in the browser.
+- **Bowling.** Each team has 6 bowlers: at most 4 overs each, never two in a row.
+  A deploy that changes the team lists starts a new match.
 - **Predictions.** An over locks the moment any ball of it is bowled, wides
   included. Points are given once, in the same transaction as the over's last ball.
 - **Chat.** A word list checks every message, then an AI model on Groq.
@@ -48,8 +50,10 @@ data doesn't hold, such as the shot, the fielder or the crowd.
 
 Wickets and sixes also get fresh lines from Gemini, but only while someone is
 watching. Gemini is asked after the ball has been sent, and is told only that
-ball and the score, never anything about fans or chat. Its line is refused if it
-holds any other number or name, or takes over 5 seconds; then the ready-made
+ball and at most one more fact worked out by our code (the score, the batter's
+runs, the bowler's figures or the runs needed), never anything about fans or
+chat. Its line is refused if it holds any other number or name, or takes over 5
+seconds; then the ready-made
 line stays. Requests are limited to 25 an hour and 200 a day, and spread out so
 one forgotten open tab can't use up the day.
 

@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { chromium, type Browser } from 'playwright';
 import { buildApp } from '../src/server/app.js';
 import type { Picked } from '../src/server/ask/ai.js';
+import { balls } from '../src/server/db/schema.js';
+import { toBallMessage, type BallRow } from '../src/shared/types.js';
 import { bowlNextBall, ensureMatchRow } from '../src/server/simulator/bowl.js';
 import { WsHub } from '../src/server/ws/hub.js';
 import { JAIPUR, KOCHI } from '../src/shared/roster.js';
@@ -16,7 +19,11 @@ const config = { oversLimit: 20, teamA: JAIPUR, teamB: KOCHI };
 
 describe('Ask screen and fresh lines, with a real browser', () => {
   const { db, close } = getTestDb();
-  const hub = new WsHub(async () => []);
+  const hub = new WsHub(
+    async (matchId, since) =>
+      (await db.select().from(balls).where(and(eq(balls.matchId, matchId), gt(balls.seq, since))).orderBy(asc(balls.seq))).map((row) => toBallMessage(row as BallRow)),
+    async (matchId) => (await db.select({ max: sql<number>`coalesce(max(${balls.seq}), 0)::int` }).from(balls).where(eq(balls.matchId, matchId)))[0]!.max,
+  );
   const pick = vi.fn(async (): Promise<Picked | null> => null);
   let app: FastifyInstance;
   let vite: ViteDevServer;

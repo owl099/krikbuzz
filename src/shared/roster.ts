@@ -1,6 +1,7 @@
 export interface TeamRoster {
   name: string;
   battingOrder: string[];
+  /** In bowling order. Four overs each at most, so 20 overs need at least five. */
   bowlers: string[];
 }
 
@@ -10,7 +11,7 @@ export const JAIPUR: TeamRoster = {
     'R. Shah', 'A. Verma', 'K. Iyer', 'M. Joshi', 'N. Rawat',
     'D. Solanki', 'P. Nair', 'T. Singh', 'L. Das', 'S. Bhati', 'H. Rao',
   ],
-  bowlers: ['D. Solanki', 'P. Nair', 'T. Singh'],
+  bowlers: ['D. Solanki', 'P. Nair', 'T. Singh', 'L. Das', 'S. Bhati', 'H. Rao'],
 };
 
 export const KOCHI: TeamRoster = {
@@ -19,7 +20,7 @@ export const KOCHI: TeamRoster = {
     'V. Menon', 'J. Paul', 'D. Kurup', 'A. Pillai', 'R. Menon',
     'S. Krishnan', 'B. Nambiar', 'C. Varma', 'G. Thomas', 'I. Mathew', 'O. Jacob',
   ],
-  bowlers: ['B. Nambiar', 'C. Varma', 'G. Thomas'],
+  bowlers: ['B. Nambiar', 'C. Varma', 'G. Thomas', 'I. Mathew', 'O. Jacob', 'S. Krishnan'],
 };
 
 export const DEMO_MATCH_CONFIG = {

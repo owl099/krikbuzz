@@ -14,7 +14,7 @@ export function registerMatchesRoutes(app: FastifyInstance, db: Db) {
   app.get('/api/matches', async () => {
     const rows = await db.select().from(matches);
     const withScoreAndOpenOver = await Promise.all(
-      rows.map(async (match) => {
+      rows.map(async ({ roster: _roster, ...match }) => {
         const inningsBalls = await db
           .select({ seq: balls.seq, over: balls.over, isLegal: balls.isLegal, batterRuns: balls.batterRuns, extraRuns: balls.extraRuns, isWicket: balls.isWicket })
           .from(balls)

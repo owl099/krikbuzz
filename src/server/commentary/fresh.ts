@@ -1,12 +1,13 @@
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { CommentaryMessage } from '../../shared/types.js';
-import { computeScorecard } from '../../shared/scorecard.js';
+import { deriveBatters, deriveBowlerFigures } from '../../shared/liveDisplay.js';
+import { computeChaseStatus, computeScorecard } from '../../shared/scorecard.js';
 import { createGemini, GeminiHttpError, type AskGemini } from '../ai/gemini.js';
 import type { Db } from '../db/client.js';
 import { balls, geminiRequests } from '../db/schema.js';
 import type { OnBallSent, SentBall } from '../simulator/bowl.js';
 import type { WsHub } from '../ws/hub.js';
-import { problemWithFresh, type FreshFacts } from './check-fresh.js';
+import { problemWithFresh, type Extra, type FreshFacts } from './check-fresh.js';
 import { outcomeOf, type Outcome } from './outcomes.js';
 
 export const TIME_LIMIT_MS = 5_000;
@@ -26,44 +27,90 @@ const WHAT: Partial<Record<Outcome, string>> = {
   stumped: 'out, stumped',
 };
 
-/** Null for a ball that doesn't get a fresh line. */
-export function factsFor({ ball, battingTeam, inningsBalls }: SentBall): FreshFacts | null {
+/** Null for a ball that doesn't get a fresh line. All the numbers are worked out here, never by Gemini. */
+export function factsFor({ ball, battingTeam, inningsBalls, target, oversLimit }: SentBall): FreshFacts | null {
   const outcome = outcomeOf(ball);
   if (!outcome || !FRESH.has(outcome)) return null;
-  const { runs, wickets, oversDisplay } = computeScorecard(inningsBalls);
-  return { outcome, bowler: ball.bowler, batter: ball.dismissedPlayer ?? ball.batsman, team: battingTeam, runs, wickets, overs: oversDisplay };
+  const scorecard = computeScorecard(inningsBalls);
+  const batter = ball.dismissedPlayer ?? ball.batsman;
+  const { runs, balls: faced } = deriveBatters(inningsBalls, [batter])[0]!;
+  const bowling = deriveBowlerFigures(inningsBalls, ball.bowler);
+  const chase = computeChaseStatus({ innings: target === null ? 1 : 2, oversLimit, target, scorecard });
+
+  const extras: Extra[] = [{ kind: 'none' }, { kind: 'score', team: battingTeam, runs: scorecard.runs, wickets: scorecard.wickets }];
+  if (runs > 0) extras.push({ kind: 'batter', runs, balls: faced });
+  if (outcome !== 'six' && outcome !== 'run_out') extras.push({ kind: 'bowler', wickets: bowling.wickets, runs: bowling.runsConceded });
+  if (chase && scorecard.wickets < 10) extras.push({ kind: 'needed', team: battingTeam, runs: chase.runsNeeded, balls: chase.ballsRemaining });
+  return { outcome, bowler: ball.bowler, batter, extras };
 }
 
-/** One is picked per ball, or every line comes out in the same shape. */
-const ANGLES = [
-  'Open with a one-word shout.',
-  'Make it about the duel between the two players.',
-  'Make it about the scoreboard and the scorers.',
-  'Start with the player this ball belongs to.',
-  'Put the news first and the score last.',
-];
+/** The voice, by what the line may mention. The names and numbers are made up, and the check refuses them. */
+const EXAMPLES: Record<Extra['kind'], { six: string[]; wicket: string[]; run_out: string[] }> = {
+  none: {
+    six: ['Six! E. Lobo asks the question, and T. Bose has the answer!', 'T. Bose, take a bow! That is a six, and the scorers need more ink!', 'What a reply to E. Lobo! T. Bose helps the side to six!'],
+    wicket: ['Bowled! E. Lobo wins the duel, and T. Bose must go!', 'Farewell, T. Bose! E. Lobo has the lbw and the last laugh!', 'E. Lobo has done it! T. Bose is caught, and the pencils are out!'],
+    run_out: ['Run out! That is the end of the stay for T. Bose!', 'Oh, T. Bose! Run out, and there is nobody to blame but the scorebook!', 'The long walk begins for T. Bose, run out!'],
+  },
+  score: {
+    six: ['Six from T. Bose, and Pune march on to 88/2!', 'Scorers, make that 88/2! T. Bose has just helped Pune to six!'],
+    wicket: ['Stumped! T. Bose departs, and Pune slip to 88/3!', 'Trouble for Pune at 88/3, as E. Lobo sends T. Bose packing!'],
+    run_out: ['Run out! T. Bose must go, and Pune slip to 88/3!', 'Pune are 88/3, and T. Bose is the one run out!'],
+  },
+  batter: {
+    six: ['T. Bose is having a party! Six, and that makes it 41 off 27!', 'Six! T. Bose moves along to 41, and E. Lobo needs a rethink!'],
+    wicket: ['T. Bose made 41 off 27, but E. Lobo has the final say! Caught!', 'The show is done! T. Bose is lbw for 41!'],
+    run_out: ['Run out! T. Bose had 41 off 27, and it ends like this!', 'T. Bose is run out for 41, and what a way to go!'],
+  },
+  bowler: {
+    six: [],
+    wicket: ['E. Lobo is enjoying this! T. Bose is bowled, and the figures read 3 for 24!', 'That is 3 for 24 for E. Lobo, and T. Bose is the latest to go!'],
+    run_out: [],
+  },
+  needed: {
+    six: ['Six! T. Bose trims the task, and Pune need 27 off 21!', 'Hold on to your hats! T. Bose hits six, and now it is 27 needed off 21!'],
+    wicket: ['Oh, the drama! T. Bose is caught, with Pune needing 27 off 21!', 'E. Lobo gets T. Bose, and the sum is 27 needed off 21!'],
+    run_out: ['Run out, of all things! T. Bose goes with 27 needed off 21!', 'T. Bose is run out, and Pune still need 27 off 21!'],
+  },
+};
 
-export function promptFor(f: FreshFacts, angle = ANGLES[Math.floor(Math.random() * ANGLES.length)]!): string {
+/** One is picked per line, or most would open with a name. */
+const OPENINGS = ['Open with a short shout.', 'Open with the news, not a name.', 'Open with the player this ball belongs to.', 'Open by talking to the listeners or the scorers.', 'Make it two short sentences.'];
+
+function describeExtra(extra: Extra): Record<string, unknown> {
+  switch (extra.kind) {
+    case 'none':
+      return {};
+    case 'score':
+      return { team: extra.team, team_score_now: `${extra.runs}/${extra.wickets}` };
+    case 'batter':
+      return { batter_runs: extra.runs, balls_faced: extra.balls };
+    case 'bowler':
+      return { bowler_figures: `${extra.wickets} for ${extra.runs}` };
+    case 'needed':
+      return { team: extra.team, needed_to_win: `${extra.runs} off ${extra.balls}` };
+  }
+}
+
+/** Asks for one line about the ball and `extra`. Only that extra is sent, so the others can't creep into every line. */
+export function promptFor(f: FreshFacts, extra: Extra, opening = OPENINGS[Math.floor(Math.random() * OPENINGS.length)]!): string {
   const isSix = f.outcome === 'six';
+  const shape = isSix ? 'six' : f.outcome === 'run_out' ? 'run_out' : 'wicket';
   const data = {
     ...(f.outcome === 'run_out' ? {} : { bowler: f.bowler }),
     [isSix ? 'batter' : 'batter_out']: f.batter,
     what_happened: WHAT[f.outcome],
-    score_after_this_ball: `${f.team} ${f.runs}/${f.wickets}`,
-    overs: f.overs,
+    ...describeExtra(extra),
   };
-  const examples = isSix
-    ? ['Six! T. Bose takes on E. Lobo and comes out on top!', 'Get the pencils out, scorers: T. Bose has six more, and Pune are 88/2!', 'E. Lobo bowls, T. Bose answers with a six. What a reply!']
-    : ['Gone! T. Bose has to walk, and Pune are 88/3!', 'That is the end of the road for T. Bose. The scorebook closes the entry!', 'T. Bose is out, and the board now reads 88/3 for Pune.'];
-  return `You are a radio commentator with a warm, playful voice. Say what just happened on this one ball, in 45 to 100 characters. ${angle}
+  const numbers = extra.kind === 'none' ? 'Use no numbers at all.' : 'Work the numbers in naturally, written exactly as given, once.';
+  return `You are a radio commentator with a warm, playful voice. Say what just happened on this one ball, in 45 to 100 characters. ${opening}
 
 ${JSON.stringify(data)}
 
-The voice I want (other players, so never copy a name or number from here):
-${examples.map((e) => `- ${e}`).join('\n')}
+The voice I want, about other players. Match the spirit, but find your own words and your own way to open:
+${EXAMPLES[extra.kind][shape].map((e) => `- ${e}`).join('\n')}
 
-That data is ALL you know. Copy names and the score exactly, each at most once. Always name the ${isSix ? 'batter' : 'player who is out'} in full; the score is optional. No other name, and no other number, not even as a word${isSix ? ' except "six"' : ''}.
-Never mention anything the data does not hold: the shot, the ball's speed, height, distance or direction, how well anyone played, fielders, keeper, umpire, crowd, innings, pressure, or anything before or after this ball. No he, she, his or her. No "over", "again", "another", "big", "huge" or "massive".
+That data is ALL you know. Copy names exactly, and always name the ${isSix ? 'batter' : 'player who is out'} in full. ${numbers} Use no other name, and no other number, not even as a word${isSix ? ' except "six"' : ''}.${f.outcome === 'run_out' ? ' Say "run out" in those words; no bowler gets credit.' : ''}
+Never mention anything the data does not hold: the shot, the ball's speed, height, distance or direction, how well anyone played, fielders, keeper, umpire, crowd, pressure, celebrations, or anything before or after this ball. No he, she, his or her. No "over", "clean", "rattles", "beats", "launches", "again", "another", "big", "huge" or "massive".
 End with . or !`;
 }
 
@@ -123,6 +170,7 @@ export function createFreshLines(opts: {
   const { db, hub, ask } = opts;
   const now = opts.now ?? Date.now;
   let pausedUntil = 0;
+  let lastKind: Extra['kind'] | null = null;
 
   return async (sent) => {
     const { matchId, ball } = sent;
@@ -132,12 +180,17 @@ export function createFreshLines(opts: {
       const id = await takeRequest(db, { matchId, seq: ball.seq }, opts, new Date(now()));
       if (!id) return;
 
+      // Never the same kind of line twice running.
+      const choices = facts.extras.filter((e) => e.kind !== lastKind);
+      const extra = choices[Math.floor(Math.random() * choices.length)]!;
+      lastKind = extra.kind;
+
       let line: string | null = null;
       let outcome = 'used';
       const signal = AbortSignal.timeout(opts.timeLimitMs ?? TIME_LIMIT_MS);
       try {
-        line = (await ask(promptFor(facts), signal)).trim();
-        const problem = problemWithFresh(line, facts);
+        line = (await ask(promptFor(facts, extra), signal)).trim();
+        const problem = problemWithFresh(line, facts, extra);
         if (problem) outcome = `refused: ${problem}`;
       } catch (err) {
         outcome = signal.aborted ? 'too slow' : `failed: ${err instanceof Error ? err.message : 'unknown'}`;

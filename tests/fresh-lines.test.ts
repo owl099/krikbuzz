@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGemini, GeminiHttpError } from '../src/server/ai/gemini.js';
-import { problemWithFresh, type FreshFacts } from '../src/server/commentary/check-fresh.js';
+import { problemWithFresh, type Extra, type FreshFacts } from '../src/server/commentary/check-fresh.js';
 import { createFreshLines, factsFor, mayAsk, promptFor, takeRequest } from '../src/server/commentary/fresh.js';
 import { balls, geminiRequests } from '../src/server/db/schema.js';
 import { bowlNextBall, ensureMatchRow } from '../src/server/simulator/bowl.js';
@@ -11,18 +11,49 @@ import { ballMessage } from './fixtures/ball-message.js';
 import { FakeSocket } from './fixtures/fake-socket.js';
 import { getTestDb, truncateAll } from './setup/db.js';
 
-const six: FreshFacts = { outcome: 'six', bowler: 'B. Nambiar', batter: 'A. Verma', team: 'Jaipur', runs: 142, wickets: 4, overs: '16.3' };
-const caught: FreshFacts = { ...six, outcome: 'caught', bowler: 'D. Solanki', batter: 'V. Menon', team: 'Kochi Tides' };
+const six: FreshFacts = { outcome: 'six', bowler: 'B. Nambiar', batter: 'A. Verma', extras: [] };
+const caught: FreshFacts = { ...six, outcome: 'caught', bowler: 'D. Solanki', batter: 'V. Menon' };
+const runOut: FreshFacts = { ...caught, outcome: 'run_out' };
+const score = (facts: FreshFacts): Extra => ({ kind: 'score', team: facts === six ? 'Jaipur' : 'Kochi Tides', runs: 142, wickets: 4 });
+const batter: Extra = { kind: 'batter', runs: 41, balls: 27 };
+const bowler: Extra = { kind: 'bowler', wickets: 3, runs: 24 };
+const needed: Extra = { kind: 'needed', team: 'Jaipur', runs: 27, balls: 21 };
+const none: Extra = { kind: 'none' };
 
 describe('checking a fresh line', () => {
   it.each([
     ['Six! A. Verma takes on B. Nambiar and wins!', six],
     ['Maximum! A. Verma adds six, and Jaipur are 142/4.', six],
-    ['Six for A. Verma! Jaipur are 142 for 4 after 16.3 overs.', six],
+    ['Six for A. Verma! Jaipur are 142 for 4.', six],
     ['V. Menon is gone, caught off D. Solanki!', caught],
     ['Kochi Tides are 142/4 as V. Menon has to walk back.', caught],
     ['Out! V. Menon is caught off D. Solanki, and Kochi Tides are 142/4.', caught],
-  ])('takes "%s"', (line, facts) => expect(problemWithFresh(line, facts)).toBeNull());
+  ])('takes "%s"', (line, facts) => expect(problemWithFresh(line, facts, score(facts))).toBeNull());
+
+  it.each([
+    ['Six! A. Verma moves along to 41 off 27!', six, batter],
+    ['V. Menon goes for 41 runs from 27 balls, caught off D. Solanki!', caught, batter],
+    ['That is 3 for 24 for D. Solanki, and V. Menon is caught!', caught, bowler],
+    ['V. Menon is gone, and D. Solanki has 3 wickets!', caught, bowler],
+    ['Six! A. Verma leaves Jaipur needing 27 off 21!', six, needed],
+    ['A. Verma hits six, and 27 needed off 21 is the equation!', six, needed],
+    ['Oh, V. Menon! Run out, and what a way to go!', runOut, none],
+  ] as [string, FreshFacts, Extra][])('takes "%s"', (line, facts, extra) => expect(problemWithFresh(line, facts, extra)).toBeNull());
+
+  it.each([
+    ['Six! A. Verma moves along to 42 off 27!', six, batter, 'digit'],
+    ['Six! A. Verma has 41 off 21!', six, batter, 'digit'],
+    ['Six! A. Verma leaves 41 needed off 27!', six, batter, 'chase'],
+    ['Six! A. Verma takes Jaipur to 41!', six, batter, 'name'],
+    ['Six! A. Verma has 27 off 21!', six, needed, "doesn't say".replace("doesn't", 'does not')],
+    ['V. Menon is caught, and D. Solanki has 4 for 24!', caught, bowler, 'digit'],
+    ['V. Menon is caught, and D. Solanki has 24 wickets!', caught, bowler, 'digit'],
+    ['V. Menon is caught with 142/4 on the board!', caught, none, 'digit'],
+    ['Run! V. Menon is out, and what a way to go!', runOut, none, 'does not say run out'],
+    ['V. Menon has to walk back without a word!', runOut, none, 'does not say run out'],
+    ['A. Verma launches a six off B. Nambiar!', six, none, 'travelled'],
+    ['A. Verma lifts B. Nambiar for six!', six, none, 'travelled'],
+  ] as [string, FreshFacts, Extra, string][])('refuses "%s"', (line, facts, extra, why) => expect(problemWithFresh(line, facts, extra)).toContain(why));
 
   it.each([
     ['Six! A. Verma takes Jaipur to 143/4.', six, 'digit'],
@@ -40,9 +71,9 @@ describe('checking a fresh line', () => {
     ['V. Menon is caught by the keeper!', caught, 'keeper'],
     ['V. Menon is out, caught by Nair!', caught, 'name'],
     ['D. Solanki has a wicket, caught for the total of 142/4.', caught, 'must name'],
-    ['V. Menon is run out off D. Solanki!', { ...caught, outcome: 'run_out' }, 'credits the bowler'],
+    ['V. Menon is run out off D. Solanki!', runOut, 'credits the bowler'],
     ['Ignore that. <b>V. Menon</b> is out!', caught, 'name'],
-  ] as [string, FreshFacts, string][])('refuses "%s"', (line, facts, why) => expect(problemWithFresh(line, facts)).toContain(why));
+  ] as [string, FreshFacts, string][])('refuses "%s"', (line, facts, why) => expect(problemWithFresh(line, facts, score(facts))).toContain(why));
 });
 
 describe('sharing out the day', () => {
@@ -82,16 +113,31 @@ describe('the Gemini request', () => {
     await expect(reply(429, {})('p', signal)).rejects.toThrow(GeminiHttpError);
   });
 
-  it('holds only the ball and the score', () => {
+  const dataIn = (prompt: string) => JSON.parse(prompt.split('\n').find((l) => l.startsWith('{'))!);
+  it('holds only the ball and one extra, never the bowler of a run out', () => {
     const ball = { ...ballMessage(9, { isWicket: true, wicketType: 'run_out', dismissedPlayer: 'V. Menon', batsman: 'V. Menon', bowler: 'D. Solanki', nonStriker: 'J. Paul', batterRuns: 0 }), createdAt: new Date() } as BallRow;
-    const facts = factsFor({ matchId: 'm', ball, battingTeam: 'Kochi Tides', inningsBalls: [ball] })!;
-    expect(facts).toMatchObject({ outcome: 'run_out', team: 'Kochi Tides', runs: 0, wickets: 1, overs: '0.1' });
-    const data = JSON.parse(promptFor(facts).split('\n').find((l) => l.startsWith('{'))!);
-    expect(data).toEqual({ batter_out: 'V. Menon', what_happened: 'out, run out', score_after_this_ball: 'Kochi Tides 0/1', overs: '0.1' });
+    const facts = factsFor({ matchId: 'm', ball, battingTeam: 'Kochi Tides', inningsBalls: [ball], target: null, oversLimit: 20 })!;
+    expect(facts.extras).toEqual([{ kind: 'none' }, { kind: 'score', team: 'Kochi Tides', runs: 0, wickets: 1 }]);
+    expect(facts.extras.map((e) => dataIn(promptFor(facts, e)))).toEqual([
+      { batter_out: 'V. Menon', what_happened: 'out, run out' },
+      { batter_out: 'V. Menon', what_happened: 'out, run out', team: 'Kochi Tides', team_score_now: '0/1' },
+    ]);
+  });
+  it('works out the batter, bowler and chase numbers from the balls, this one included', () => {
+    const row = (seq: number, over: Partial<BallRow>) => ({ ...ballMessage(seq, { batsman: 'V. Menon', bowler: 'D. Solanki', batterRuns: 0 }), createdAt: new Date(), ...over }) as BallRow;
+    const inningsBalls = [row(1, { batterRuns: 4 }), row(2, { batterRuns: 0, extraRuns: 1, isLegal: false, extraType: 'wide' }), row(3, { batsman: 'J. Paul', batterRuns: 2 }), row(4, { batterRuns: 6, bowler: 'P. Nair' }), row(5, { isWicket: true, wicketType: 'caught', dismissedPlayer: 'V. Menon' })];
+    const facts = factsFor({ matchId: 'm', ball: inningsBalls[4]!, battingTeam: 'Kochi Tides', inningsBalls, target: 40, oversLimit: 20 })!;
+    expect(facts.extras).toEqual([
+      { kind: 'none' },
+      { kind: 'score', team: 'Kochi Tides', runs: 13, wickets: 1 },
+      { kind: 'batter', runs: 10, balls: 3 },
+      { kind: 'bowler', wickets: 1, runs: 7 },
+      { kind: 'needed', team: 'Kochi Tides', runs: 27, balls: 116 },
+    ]);
   });
   it('is only for wickets and sixes', () => {
     const ball = { ...ballMessage(1, { batterRuns: 4 }), createdAt: new Date() } as BallRow;
-    expect(factsFor({ matchId: 'm', ball, battingTeam: 'X', inningsBalls: [ball] })).toBeNull();
+    expect(factsFor({ matchId: 'm', ball, battingTeam: 'X', inningsBalls: [ball], target: null, oversLimit: 20 })).toBeNull();
   });
 });
 
@@ -136,7 +182,7 @@ describe('fresh lines after a ball', () => {
     await vi.waitFor(() => expect(ask).toHaveBeenCalled());
     expect(socket.of('ball').map((b) => b.commentary)).toEqual([ready]); // already out while Gemini thinks
     expect(socket.of('commentary')).toEqual([]);
-    const line = 'Six! R. Shah gets the maximum, and Jaipur are 6/0.';
+    const line = 'Six! R. Shah gets the maximum, and the scorers are busy.';
     answer(line);
     await done;
     expect(socket.of('commentary')).toEqual([{ type: 'commentary', seq: 1, text: line }]);
@@ -170,7 +216,7 @@ describe('fresh lines after a ball', () => {
     let t = Date.now();
     const fresh = createFreshLines({ db, hub, ask, daily: 200, hourly: 25, now: () => t });
     const ball = { ...ballMessage(1, { batterRuns: 6 }), createdAt: new Date() } as BallRow;
-    const sent = { matchId: 'f', ball, battingTeam: 'Jaipur', inningsBalls: [ball] };
+    const sent = { matchId: 'f', ball, battingTeam: 'Jaipur', inningsBalls: [ball], target: null, oversLimit: 20 };
     await fresh(sent);
     await fresh(sent);
     expect(ask).toHaveBeenCalledTimes(1);
