@@ -2,8 +2,9 @@ import 'dotenv/config';
 import type { ChatMessage } from '../src/shared/chat.js';
 
 /**
- * Deletes chat as the admin in ADMIN_EMAIL / ADMIN_PASSWORD (.env, or set for
- * this one command). They must be the admin of the server you point it at.
+ * Deletes chat as an admin. On this machine it logs in with ADMIN_EMAIL and
+ * ADMIN_PASSWORD; anywhere else with LIVE_ADMIN_EMAIL and LIVE_ADMIN_PASSWORD,
+ * so the local password is never sent to the live site. All from .env.
  *
  *   npm run chat:delete -- <baseUrl> user "Test Fan"     every message from one fan
  *   npm run chat:delete -- <baseUrl> user <userId>       the same, by id
@@ -40,8 +41,10 @@ async function main() {
   if (!baseUrl || !targets[0] || (kind !== 'user' && kind !== 'message')) {
     fail('Usage: npm run chat:delete -- <baseUrl> user "<name or id>"\n       npm run chat:delete -- <baseUrl> message <id>...');
   }
-  const { ADMIN_EMAIL: email, ADMIN_PASSWORD: password } = process.env;
-  if (!email || !password) fail('Set ADMIN_EMAIL and ADMIN_PASSWORD first.');
+  const prefix = ['localhost', '127.0.0.1'].includes(new URL(baseUrl!).hostname) ? 'ADMIN' : 'LIVE_ADMIN';
+  const email = process.env[`${prefix}_EMAIL`];
+  const password = process.env[`${prefix}_PASSWORD`];
+  if (!email || !password) fail(`Set ${prefix}_EMAIL and ${prefix}_PASSWORD in .env first.`);
 
   const paths = kind === 'user' ? [`?userId=${await findUser(targets[0])}`] : targets.map((id) => `/${id}`);
   const { token } = await call<{ token: string }>('/api/auth/login', {
