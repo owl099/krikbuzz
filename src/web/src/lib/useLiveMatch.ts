@@ -5,6 +5,7 @@ import { computeChaseStatus, computeScorecard } from '../../../shared/scorecard.
 import { computeOpenOver, type OpenOver } from '../../../shared/predictions.js';
 import { deriveBatters, deriveBowlerFigures } from '../../../shared/liveDisplay.js';
 import type { BallMessage } from '../../../shared/types.js';
+import type { ChatMessage } from '../../../shared/chat.js';
 import { apiFetch } from './api.js';
 
 const INACTIVITY_TIMEOUT_MS = 10_000;
@@ -81,7 +82,12 @@ function wsUrl(matchId: string, since: number): string {
   return `${proto}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`;
 }
 
-export function useLiveMatch(matchId: string): LiveMatchView {
+/** `onChat` gets each chat message as it arrives; only the chat screen passes it. */
+export function useLiveMatch(matchId: string, onChat?: (message: ChatMessage) => void): LiveMatchView {
+  const onChatRef = useRef(onChat);
+  useEffect(() => {
+    onChatRef.current = onChat;
+  });
   const [state, setState] = useState<LiveMatchState>({
     status: 'loading',
     errorMessage: null,
@@ -207,8 +213,6 @@ export function useLiveMatch(matchId: string): LiveMatchView {
 
       ws.onmessage = (event) => {
         if (stoppedRef.current) return;
-        lastActivityRef.current = Date.now();
-        armInactivityWatchdog();
 
         let msg: { type?: string; entries?: LeaderboardEntry[] };
         try {
@@ -221,7 +225,14 @@ export function useLiveMatch(matchId: string): LiveMatchView {
           setState((s) => ({ ...s, leaderboardEntries: entries }));
           return;
         }
+        if (msg.type === 'chat') {
+          onChatRef.current?.(msg as unknown as ChatMessage);
+          return;
+        }
         if (msg.type !== 'ball') return;
+        // Balls only: chat still flowing must not hide that the balls stopped.
+        lastActivityRef.current = Date.now();
+        armInactivityWatchdog();
         applyBall(msg as unknown as BallMessage);
       };
 
