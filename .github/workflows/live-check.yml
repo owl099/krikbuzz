@@ -1,8 +1,14 @@
 name: live-check
 
 # Measures ball delivery on the live site from outside the developer's own
-# network. Started by hand: Actions tab -> live-check -> Run workflow.
+# network. Runs once every 6 hours, and by hand: Actions tab -> live-check ->
+# Run workflow, or `git push origin main:run-live-check` for three in a row.
+# Each run's full report is kept as a download on its page for 90 days.
 on:
+  schedule:
+    - cron: '17 */6 * * *'
+  push:
+    branches: [run-live-check]
   workflow_dispatch:
     inputs:
       runs:
@@ -25,7 +31,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        run: ${{ fromJSON(inputs.runs == '3' && '[1,2,3]' || '[1]') }}
+        run: ${{ fromJSON((inputs.runs == '3' || github.event_name == 'push') && '[1,2,3]' || '[1]') }}
     env:
       URL: https://krikbuzz-production-46bc22c7.up.railway.app
     steps:
@@ -42,6 +48,13 @@ jobs:
         if: always()
         shell: bash
         run: |
-          line=$(grep -E '^(delivery time|assumed clock offset|missing:|repeated:|out of order:|RESULT:)' report.txt | paste -sd ';' | sed 's/;/; /g')
+          line=$(grep -E '^(delivery time|slowest ball|assumed clock offset|missing:|repeated:|out of order:|RESULT:)' report.txt | paste -sd ';' | sed 's/;/; /g')
           echo "::notice title=live-check run ${{ matrix.run }}::${line:-no report}"
           { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the full report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-check-run-${{ matrix.run }}
+          path: report.txt
+          retention-days: 90
