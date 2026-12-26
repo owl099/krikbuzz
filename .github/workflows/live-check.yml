@@ -1,0 +1,47 @@
+name: live-check
+
+# Measures ball delivery on the live site from outside the developer's own
+# network. Started by hand: Actions tab -> live-check -> Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: How many 60-second checks, one after another
+        type: choice
+        options: ['3', '1']
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency: live-check
+
+jobs:
+  live-check:
+    name: run ${{ matrix.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        run: ${{ fromJSON(inputs.runs == '3' && '[1,2,3]' || '[1]') }}
+    env:
+      URL: https://krikbuzz-production-46bc22c7.up.railway.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: live-check for 60 seconds
+        shell: bash
+        run: npm run live-check -- "$URL" demo 60 50 | tee report.txt
+      - name: Show the numbers on the run page
+        if: always()
+        shell: bash
+        run: |
+          line=$(grep -E '^(delivery time|assumed clock offset|missing:|repeated:|out of order:|RESULT:)' report.txt | paste -sd ';' | sed 's/;/; /g')
+          echo "::notice title=live-check run ${{ matrix.run }}::${line:-no report}"
+          { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
