@@ -70,6 +70,7 @@ describe('understanding common questions without AI', () => {
 
   it.each([
     ['How many runs has Pillai made?', 'player_batting', ['A. Pillai']],
+    ['How is Pillai doing with the bat?', 'player_batting', ['A. Pillai']],
     ['Menon ka score', 'player_batting', ['V. Menon', 'R. Menon']],
     ['R. Menon score', 'player_batting', ['R. Menon']],
     ['how did Kurup get out', 'how_out', ['D. Kurup']],
