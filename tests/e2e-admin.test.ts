@@ -102,17 +102,20 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
     const live = await open('/', fan);
     await live.getByRole('button', { name: 'Fan' }).click();
     await live.getByRole('menuitem', { name: 'Log out' }).waitFor();
-    expect(await live.getByRole('menuitem', { name: 'Admin' }).count()).toBe(0);
+    for (const path of ['/', '/matches']) {
+      await live.goto(`${base}${path}`);
+      await live.getByRole('button', { name: 'Fan' }).waitFor();
+      expect(await live.getByText('Admin', { exact: true }).count()).toBe(0);
+    }
     await live.close();
     const guest = await open('/admin', null);
     await guest.getByText('Log in as an admin to open this page.').waitFor();
     await guest.close();
   }, 30_000);
 
-  it('an admin gets there from the menu, bowls a ball and deletes messages', async () => {
+  it('an admin gets there from the top of the page, bowls a ball and deletes messages', async () => {
     const page = await open('/', admin);
-    await page.getByRole('button', { name: 'Boss' }).click();
-    await page.getByRole('menuitem', { name: 'Admin' }).click();
+    await page.getByRole('link', { name: 'Admin' }).click();
     await page.getByRole('button', { name: 'Bowl a ball now' }).click();
     await page.getByText('Ball bowled.').waitFor();
     expect(await howManyBalls()).toBe(9);
@@ -130,6 +133,56 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
     expect(await texts()).toEqual([]);
     await page.close();
   }, 30_000);
+
+  it.each([320, 390, 1366])('at %i px the Admin button is on Live and Matches, whole and not over anything', async (width) => {
+    const longName = { ...admin, user: { ...admin.user, name: 'Bartholomew Venkataraghavan' } };
+    for (const [who, blocked] of [[admin, false], [longName, true]] as const) {
+      const page = await browser.newPage({ viewport: { width, height: 800 } });
+      if (blocked) await page.routeWebSocket('**/ws*', (ws) => ws.close()); // the longest status text
+      await page.addInitScript((auth) => localStorage.setItem('krikbuzz:auth', JSON.stringify(auth)), who);
+      for (const path of ['/', '/matches']) {
+        await page.goto(`${base}${path}`, { waitUntil: 'load' });
+        const parts = [page.getByRole('link', { name: 'Admin', exact: true }), page.locator('button[aria-haspopup="menu"]')];
+        if (path === '/') parts.push(page.getByRole('link', { name: 'Matches', exact: true }), page.locator('header [role="status"]'), page.locator('header h1'));
+        else parts.push(page.getByRole('heading', { name: 'Matches', exact: true }));
+        if (path === '/' && blocked) await page.getByText('Updating every few seconds').waitFor({ timeout: 15_000 });
+        await parts[0]!.waitFor();
+        const boxes = await Promise.all(parts.map(async (p) => (await p.boundingBox())!));
+        for (const [i, a] of boxes.entries()) {
+          expect(a.x).toBeGreaterThanOrEqual(0);
+          expect(a.x + a.width).toBeLessThanOrEqual(width);
+          for (const b of boxes.slice(i + 1)) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1, `${path} ${JSON.stringify([a, b])}`).toBe(true);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      }
+      await page.close();
+    }
+  }, 60_000);
+
+  it('after logging in, an admin lands on Admin, unless another page sent them; a fan goes back', async () => {
+    async function logIn(page: Page, email: string) {
+      await page.getByRole('tab', { name: 'Log in' }).click();
+      await page.getByLabel('Email').fill(email);
+      await page.getByLabel('Password').fill('password1');
+      await page.locator('form button[type="submit"]').click();
+    }
+    const cases: [string, string, string | null, string][] = [
+      ['boss@example.com', '/login', null, '/admin'],
+      ['boss@example.com', '/', 'Log in', '/admin'],
+      ['boss@example.com', '/matches', 'Log in', '/admin'],
+      ['boss@example.com', '/chat', 'Log in to chat', '/chat'],
+      ['fan@example.com', '/login', null, '/'],
+      ['fan@example.com', '/matches', 'Log in', '/matches'],
+      ['fan@example.com', '/chat', 'Log in to chat', '/chat'],
+    ];
+    for (const [email, start, link, end] of cases) {
+      const page = await open(start, null);
+      if (link) await page.getByRole('link', { name: link, exact: true }).click();
+      await logIn(page, email);
+      await page.waitForURL(`${base}${end}`, { timeout: 5_000 });
+      await page.close();
+    }
+  }, 60_000);
 
   it('the matches list shows the score and opens the match', async () => {
     const page = await open('/matches', null);

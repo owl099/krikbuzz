@@ -19,7 +19,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
-  const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
+  const { from, chosen } = (useLocation().state as { from?: string; chosen?: boolean } | null) ?? {};
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -30,7 +30,8 @@ export function LoginPage() {
       const body = mode === 'signup' ? { name, email, password } : { email, password };
       const data = await apiFetch<AuthResponse>(path, { method: 'POST', body });
       login(data);
-      navigate(from);
+      const sentHere = from !== undefined && !chosen;
+      navigate(data.user.role === 'admin' && !sentHere ? '/admin' : (from ?? '/'));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
     } finally {

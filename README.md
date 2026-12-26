@@ -40,7 +40,7 @@ innings summaries are ready-made, and Ask the match answers the common questions
 - **Predictions.** An over locks the moment any ball of it is bowled, wides
   included. Points are given once, in the same transaction as the over's last ball.
 - **Chat.** A word list checks every message, then an AI model on Groq.
-- **Admins.** The Admin page (in the menu under your name) shows whether the match
+- **Admins.** The Admin page (the button at the top of Live and Matches) shows whether the match
   is running, bowls an extra ball and deletes chat messages. The server checks the
   role on every request, so a fan gets a 403 whatever their browser says. The
   demo match starts by itself with the server.

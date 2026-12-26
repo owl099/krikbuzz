@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ErrorState, LoadingState } from '../components/states.js';
 import { useInningsSummary } from '../lib/useInningsSummary.js';
+import { summaryHeading } from '../lib/summaryHeading.js';
 import { useLiveMatch } from '../lib/useLiveMatch.js';
 
 const MATCH_ID = 'demo';
@@ -9,12 +10,13 @@ export function SummaryPage() {
   const live = useLiveMatch(MATCH_ID);
   const { summary, status } = useInningsSummary(MATCH_ID, live);
 
-  if (!summary) {
+  // Until the match has loaded we can't tell whether this is about the last one.
+  if (!summary || live.status === 'loading') {
     return (
       <div className="mx-auto flex h-full max-w-[390px] lg:max-w-[720px] flex-col bg-white">
-        {status === 'loading' && <LoadingState />}
+        {(status === 'loading' || (summary && live.status === 'loading')) && <LoadingState />}
         {status === 'error' && <ErrorState message="Could not load the innings summary." />}
-        {status === 'ready' && (
+        {status === 'ready' && !summary && (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center font-mukta">
             <p className="font-khand text-[23px] font-bold text-ink">No innings has ended yet</p>
             <p className="text-muted">The summary appears here as soon as one does.</p>
@@ -58,7 +60,7 @@ export function SummaryPage() {
             Back to live
           </Link>
         </div>
-        <h1 className="relative mt-2.5 text-[20px] font-semibold leading-[1.2]">{summary.heading}</h1>
+        <h1 className="relative mt-2.5 text-[20px] font-semibold leading-[1.2]">{summaryHeading(summary, live)}</h1>
         <div className="relative mt-[18px] font-khand text-[128px] font-bold leading-[0.9]">
           {summary.runs}/{summary.wickets}
         </div>

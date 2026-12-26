@@ -100,9 +100,33 @@ describe('the innings summary, with a real browser', () => {
     for (const part of ['Innings break', '120/0', '20 overs at 6.00 an over. Kochi Tides need 121.', 'Taken from the scorecard.']) expect(text).toContain(part);
     await page.getByRole('link', { name: 'Call over 1' }).waitFor({ timeout: 5_000 });
     await bowl(120);
-    await page.getByRole('heading', { name: 'Match tied' }).waitFor({ timeout: 5_000 });
+    await page.getByRole('heading', { name: 'Match tied', exact: true }).waitFor({ timeout: 5_000 });
     await page.close();
   }, 45_000);
+
+  it('says "Last match:" from the first ball of the next match, on the card and the page', async () => {
+    await bowl(1);
+    const [live, full] = [await open('/'), await open('/summary')];
+    await live.getByText('Live', { exact: true }).first().waitFor();
+    await live.locator(CARD).filter({ hasText: 'Jaipur finish on 120/0' }).waitFor();
+    await bowl(1); // the second innings is still the same match
+    await live.getByText('Kochi Tides chasing 121').waitFor();
+    expect(await live.locator(CARD).innerText()).not.toContain('Last match');
+    await bowl(119);
+    await live.locator(CARD).filter({ hasText: 'Match tied' }).waitFor({ timeout: 5_000 });
+    await full.getByRole('heading', { name: 'Match tied', exact: true }).waitFor({ timeout: 5_000 });
+    expect(await live.locator(CARD).innerText()).not.toContain('Last match');
+    await bowl(1);
+    await live.locator(CARD).filter({ hasText: 'Last match: Match tied' }).waitFor({ timeout: 5_000 });
+    await full.getByRole('heading', { name: 'Last match: Match tied' }).waitFor({ timeout: 5_000 });
+    // And for someone who opens it now.
+    await live.reload();
+    await live.locator(CARD).filter({ hasText: 'Last match: Match tied' }).waitFor({ timeout: 5_000 });
+    await bowl(119); // this match's own first innings takes over
+    await live.locator(CARD).filter({ hasText: /^(?!.*Last match).*finish on 120\/0/ }).waitFor({ timeout: 5_000 });
+    await live.close();
+    await full.close();
+  }, 60_000);
 
   it('is there for someone who comes late, and after a reconnect', async () => {
     const page = await open('/');

@@ -72,7 +72,7 @@ export function MatchesPage() {
 
   return (
     <div className="mx-auto flex min-h-full max-w-[390px] flex-col px-5 py-5 font-mukta text-[15px] leading-[1.4] text-ink lg:max-w-[960px]">
-      <header className="mb-4 flex items-center justify-between">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-2">
         <h1 className="m-0 font-khand text-[40px] font-bold leading-[1.1]">Matches</h1>
         <HeaderPill />
       </header>

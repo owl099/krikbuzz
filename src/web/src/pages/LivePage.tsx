@@ -3,6 +3,8 @@ import { useLiveMatch } from '../lib/useLiveMatch.js';
 import { useInningsSummary } from '../lib/useInningsSummary.js';
 import { useMyPicks } from '../lib/useMyPicks.js';
 import { pluralize } from '../lib/format.js';
+import { useAuth } from '../lib/auth-context.js';
+import { summaryHeading } from '../lib/summaryHeading.js';
 import { HeaderPill } from '../components/HeaderPill.js';
 import { BottomNav } from '../components/BottomNav.js';
 import { BallChip } from '../components/BallChip.js';
@@ -23,6 +25,7 @@ export function LivePage() {
   const live = useLiveMatch(MATCH_ID);
   const myPicks = useMyPicks(MATCH_ID, live);
   const { summary } = useInningsSummary(MATCH_ID, live);
+  const isAdmin = useAuth().auth?.user.role === 'admin';
 
   if (live.status === 'loading') {
     return (
@@ -76,7 +79,8 @@ export function LivePage() {
           />
         </svg>
 
-        <div className="relative flex items-center justify-between">
+        {/* One more button for admins, so on a narrow phone the buttons may need their own line. */}
+        <div className={`relative flex items-center justify-between ${isAdmin ? 'flex-wrap gap-2' : ''}`}>
           <span className="flex items-center gap-1.5 rounded-full bg-peacock-deep px-3 py-1 text-[14px] font-semibold" role="status">
             <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
             {connectionLabel(live.connection)}
@@ -116,7 +120,7 @@ export function LivePage() {
         </div>
       </header>
 
-      {summary && <SummaryCard summary={summary} />}
+      {summary && <SummaryCard summary={summary} heading={summaryHeading(summary, live)} />}
 
       {!live.hasAnyBallThisRound ? (
         <EmptyMatchState teamA={live.battingTeamName ?? ''} teamB={live.bowlingTeamName ?? ''} />

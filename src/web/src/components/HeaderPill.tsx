@@ -35,7 +35,8 @@ export function HeaderPill() {
     return (
       <Link
         to="/login"
-        state={{ from: pathname }}
+        // Their own choice, not a page that needed a login.
+        state={{ from: pathname, chosen: true }}
         className="relative flex items-center gap-1.5 rounded-full bg-peacock-deep px-3 py-1 font-mukta text-[14px] font-semibold text-white no-underline"
       >
         Log in
@@ -43,7 +44,8 @@ export function HeaderPill() {
     );
   }
 
-  return (
+  const isAdmin = auth.user.role === 'admin';
+  const menu = (
     <div className="relative">
       <button
         ref={triggerRef}
@@ -53,7 +55,8 @@ export function HeaderPill() {
         onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-1.5 rounded-full border-0 bg-peacock-deep px-3 py-1 font-mukta text-[14px] font-semibold text-white"
       >
-        {auth.user.name}
+        {isAdmin ? <span className="max-w-[64px] truncate">{auth.user.name}</span> : auth.user.name}
+        {isAdmin && <span aria-hidden="true">▾</span>}
       </button>
       {open && (
         <div
@@ -61,11 +64,6 @@ export function HeaderPill() {
           role="menu"
           className="absolute right-0 top-[calc(100%+6px)] z-10 min-w-[140px] rounded-input bg-white py-1 text-ink shadow-lg"
         >
-          {auth.user.role === 'admin' && (
-            <Link to="/admin" role="menuitem" className="block px-4 py-2.5 font-mukta text-[15px] font-semibold text-ink no-underline">
-              Admin
-            </Link>
-          )}
           <button
             type="button"
             role="menuitem"
@@ -79,6 +77,16 @@ export function HeaderPill() {
           </button>
         </div>
       )}
+    </div>
+  );
+  if (!isAdmin) return menu;
+  // Only the way in: the server checks the role again on every admin request.
+  return (
+    <div className="flex items-center gap-2">
+      <Link to="/admin" className="relative rounded-full bg-champagne px-3 py-1 font-mukta text-[14px] font-semibold text-ink no-underline">
+        Admin
+      </Link>
+      {menu}
     </div>
   );
 }
