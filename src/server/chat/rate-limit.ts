@@ -2,7 +2,7 @@
  * At most `max` per `windowMs` for each key, counted over a sliding window.
  * In memory, so per process; it moves to Redis with the scale-out step.
  */
-export function createRateLimiter(max: number, windowMs: number, now: () => number = Date.now) {
+export function createRateLimiter(max: number, windowMs: number, now: () => number = () => Date.now()) {
   const hits = new Map<string, number[]>();
   let lastSweep = now();
 

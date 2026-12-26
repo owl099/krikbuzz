@@ -97,8 +97,9 @@ describe('chat routes', () => {
   it('429 on the 6th message within 10 seconds, counting refused ones, even all at once', async () => {
     const token = await fan('A');
     const other = await fan('B');
-    const codes = await Promise.all(['one', 'you are an idiot', 'two', 'three', 'four', 'five'].map(async (text) => (await post(token, { text })).statusCode));
-    expect(codes.sort()).toEqual([201, 201, 201, 201, 422, 429].sort());
+    expect((await post(token, { text: 'you are an idiot' })).statusCode).toBe(422);
+    const codes = await Promise.all(['one', 'two', 'three', 'four', 'five'].map(async (text) => (await post(token, { text })).statusCode));
+    expect(codes.sort()).toEqual([201, 201, 201, 201, 429]);
     expect((await post(token, { text: 'again' })).statusCode).toBe(429);
     expect((await post(other, { text: 'hello' })).statusCode).toBe(201);
   });

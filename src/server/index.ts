@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { buildApp } from './app.js';
+import { pickerFromEnv } from './ask/ai.js';
 import { createDb } from './db/client.js';
 import { balls } from './db/schema.js';
 import { WsHub } from './ws/hub.js';
@@ -58,7 +59,17 @@ const matchConfigs = new Map([[DEMO_MATCH_CONFIG.matchId, demoConfig]]);
 
 const onBallSent = freshLinesFromEnv(process.env, { db: chatDb, hub });
 
-const app = await buildApp({ db, hub, jwtSecret, matchConfigs, chatDb, onBallSent, moderate: moderatorFromEnv(process.env) });
+const app = await buildApp({
+  db,
+  hub,
+  jwtSecret,
+  matchConfigs,
+  chatDb,
+  onBallSent,
+  moderate: moderatorFromEnv(process.env),
+  pickLookup: pickerFromEnv(process.env),
+  behindRailway: process.env.RAILWAY_PROJECT_ID !== undefined || process.env.RAILWAY_REPLICA_REGION !== undefined,
+});
 
 const simulator = await startSimulator({
   databaseUrl,

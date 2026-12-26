@@ -4,6 +4,8 @@ import { authPlugin } from './auth/plugin.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerMatchesRoutes } from './matches/routes.js';
 import { registerPredictionsRoutes } from './matches/predictions-routes.js';
+import type { PickLookup } from './ask/ai.js';
+import { registerAskRoutes } from './ask/routes.js';
 import { registerChatRoutes } from './chat/routes.js';
 import { createModerator, type Moderator } from './chat/moderation.js';
 import { registerWs } from './ws/plugin.js';
@@ -42,6 +44,10 @@ export async function buildApp(opts: {
   chatDb?: Db;
   /** Defaults to the word list alone. */
   moderate?: Moderator;
+  /** Picks a lookup for questions the common ones don't cover. Without it only those are answered. */
+  pickLookup?: PickLookup;
+  /** Only true where Railway's proxy sets X-Real-IP. */
+  behindRailway?: boolean;
   /** For balls bowled by POST /simulate. */
   onBallSent?: OnBallSent;
 }) {
@@ -60,6 +66,12 @@ export async function buildApp(opts: {
     onBallSent: opts.onBallSent,
   });
   registerChatRoutes(app, { db: opts.chatDb ?? opts.db, hub: opts.hub, moderate: opts.moderate ?? createModerator() });
+  registerAskRoutes(app, {
+    db: opts.chatDb ?? opts.db,
+    matchConfigs: opts.matchConfigs ?? new Map(),
+    pick: opts.pickLookup,
+    behindRailway: opts.behindRailway,
+  });
   await registerWs(app, opts.hub);
 
   // Proves role enforcement server-side; the real admin-only surface is

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { createGroqClassifier, parseWait } from '../src/server/chat/groq.js';
+import { parseWait } from '../src/server/ai/groq.js';
+import { createGroqClassifier } from '../src/server/chat/groq.js';
 import { createModerator } from '../src/server/chat/moderation.js';
 import { createRateLimiter } from '../src/server/chat/rate-limit.js';
 
