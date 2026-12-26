@@ -76,6 +76,42 @@ describe('checking a fresh line', () => {
   ] as [string, FreshFacts, string][])('refuses "%s"', (line, facts, why) => expect(problemWithFresh(line, facts, score(facts))).toContain(why));
 });
 
+// Real answers from AI models to 20 simulated balls, 2026-12-26.
+describe('checking lines AI models really wrote', () => {
+  const facts = (outcome: FreshFacts['outcome'], batter: string, bowler: string): FreshFacts => ({ outcome, batter, bowler, extras: [] });
+  const at = (team: string, runs: number, wickets: number): Extra => ({ kind: 'score', team, runs, wickets });
+  const made = (runs: number, balls: number): Extra => ({ kind: 'batter', runs, balls });
+
+  it.each([
+    ['A six! P. Nair reaches 14 off 9!', facts('six', 'P. Nair', 'C. Varma'), made(14, 9)],
+    ['Scorers, keep writing! K. Iyer hits a six against C. Varma!', facts('six', 'K. Iyer', 'C. Varma'), none],
+    ['Listen up, scorers! K. Iyer finds four runs, and Jaipur sits at 136/4!', facts('four', 'K. Iyer', 'B. Nambiar'), at('Jaipur', 136, 4)],
+    ['Hey scorers, K. Iyer takes a single from O. Jacob!', facts('one', 'K. Iyer', 'O. Jacob'), none],
+    ['K. Iyer takes a single. Jaipur reaches 106/3!', facts('one', 'K. Iyer', 'I. Mathew'), at('Jaipur', 106, 3)],
+    ['Listen up scorers, a wide from T. Singh, and J. Paul stays on 4 runs off 8 balls!', facts('wide', 'J. Paul', 'T. Singh'), made(4, 8)],
+    ['An extra run gifted to Kochi Tides! Wide to G. Thomas, 62 off 16 needed!', facts('wide', 'G. Thomas', 'H. Rao'), { kind: 'needed', team: 'Kochi Tides', runs: 62, balls: 16 }],
+    ['R. Menon is bowled for 28! L. Das gets the job done!', facts('bowled', 'R. Menon', 'L. Das'), made(28, 34)],
+    ['Wow! H. Rao gets J. Paul out, caught! The figures are 1 for 12!', facts('caught', 'J. Paul', 'H. Rao'), { kind: 'bowler', wickets: 1, runs: 12 }],
+    ['A. Pillai is run out, and Kochi Tides slip to 29/3!', facts('run_out', 'A. Pillai', 'S. Bhati'), at('Kochi Tides', 29, 3)],
+    ['Dot ball from S. Krishnan to K. Iyer. Jaipur is 63/2.', facts('dot', 'K. Iyer', 'S. Krishnan'), at('Jaipur', 63, 2)],
+    ['Run out! R. Shah departs with 51 from 35, and that is that!', facts('run_out', 'R. Shah', 'G. Thomas'), made(51, 35)],
+  ] as [string, FreshFacts, Extra][])('takes "%s"', (line, f, extra) => expect(problemWithFresh(line, f, extra)).toBeNull());
+
+  it.each([
+    ['R. Shah sends G. Thomas searching for it with a six!', facts('six', 'R. Shah', 'G. Thomas'), none],
+    ['Oh, a little mistake! D. Kurup is stumped for 2 off 5!', facts('stumped', 'D. Kurup', 'D. Solanki'), made(2, 5)],
+    ['D. Solanki is gone! S. Krishnan gets the lbw and a cheer!', facts('lbw', 'D. Solanki', 'S. Krishnan'), none],
+    ['No run for K. Iyer as O. Jacob keeps K. Iyer on 17 off 10!', facts('dot', 'K. Iyer', 'O. Jacob'), made(17, 10)],
+    ['No run for K. Iyer on 10 balls faced, with 17 runs total!', facts('dot', 'K. Iyer', 'O. Jacob'), made(17, 10)],
+    // The same kinds of claim in words nobody has listed.
+    ['Six! R. Shah leaves G. Thomas scratching his head!', facts('six', 'R. Shah', 'G. Thomas'), none],
+    ['Six! R. Shah spots it early from G. Thomas!', facts('six', 'R. Shah', 'G. Thomas'), none],
+    ['Stumped! D. Kurup gambles and pays for it!', facts('stumped', 'D. Kurup', 'D. Solanki'), none],
+    ['Caught! J. Paul trudges off, and H. Rao punches the air!', facts('caught', 'J. Paul', 'H. Rao'), none],
+    ['Caught! J. Paul reaches 12 off 9 for H. Rao!', facts('caught', 'J. Paul', 'H. Rao'), made(12, 9)],
+  ] as [string, FreshFacts, Extra][])('refuses "%s"', (line, f, extra) => expect(problemWithFresh(line, f, extra)).not.toBeNull());
+});
+
 describe('sharing out the day', () => {
   const limits = { daily: 200, hourly: 25 };
   it('never lets one forgotten tab use up the day, or 25 an hour', () => {

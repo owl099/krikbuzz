@@ -42,6 +42,7 @@ export function problemWithLine(line: string, outcome: Outcome): string | null {
   if (single && outcome !== 'one' && /\{batter\} (gets|gains|takes|collects|receives|picks up|scores|is awarded)|runs? (goes )?(to|for) \{batter\}/.test(line)) return 'gives the batter an extra';
 
   if (FLIGHT.test(line) && !(outcome === 'stumped' && /out of the ground/.test(line))) return 'says how the ball travelled';
+  if (SEEN_ONLY.test(line)) return 'says something only a person watching could know';
 
   const words = line
     .replace(/\boff (the bowling of )?\{bowler\}/g, '_')
@@ -59,6 +60,9 @@ export function problemWithLine(line: string, outcome: Outcome): string | null {
 
 /** How high, far, fast or hard the ball went is never stored; nor is a ball that gives a run something that "does not count". */
 const FLIGHT = /\b(up it goes|in the air|all the way (to|for)|sends? it|out of the (playing area|ground)|clears|reach|rattl|shatter|smash|destr|disarray|knocks?|flash|jiffy|blink|launch|hoist|heav(es|ed|ing)|tonk|belts|bludgeon|dispatch|muscl|whack|wallop|bash|clobber|slams?\b|slamm|deposit|disappear|rocket|thunder|crack(s|ed|ing)?\b|skie[sd]|lifts?\b|lifted|upstairs|orbit|sky\b|creams|murder|crunch|not count|without a stroke|none to)/i;
+
+/** Mistakes, looking for the ball, feelings and reactions: someone would have had to see them. */
+const SEEN_ONLY = /\b(mistake|error|blunder|misjudg|lapse|careless|search|hunt|looks?\b|looking|stares?|glare|cheer|clap|laugh|smil|grin|frown|enjoy|party|rethink|relie[fv]|stunn|shock|disbelie|despair|confus|fool|deceiv|lured?\b|tempt|bamboozl|surpris|celebrat|delight|joy|proud|pride|sad|heartbr|pain|shak|nerv|wander|in style|with ease|trick|outsmart|outfox|outwit)/i;
 
 const WICKETS = new Set<Outcome>(['bowled', 'caught', 'lbw', 'run_out', 'stumped']);
 

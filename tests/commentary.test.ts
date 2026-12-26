@@ -38,6 +38,8 @@ describe('checking a line', () => {
     ['{runs} runs to {batter} off {bowler}.', 'one', 'must be followed by'],
     ['Wide! {batter} gets a run from {bowler}.', 'wide', 'extra'],
     ['{bowler} beats the outside edge of {batter}.', 'dot', 'beats'],
+    ['{out} is lured out by {bowler}, and stumped!', 'stumped', 'only a person watching'],
+    ['A little mistake from {out}, and it is a catch!', 'caught', 'only a person watching'],
     ['Up it goes, and {out} is out!', 'caught', 'travelled'],
     ['No ball! That will not count, {batter}.', 'no_ball', 'travelled'],
     ['Yet another single for {batter}.', 'one', 'yet'],

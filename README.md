@@ -52,10 +52,25 @@ Wickets and sixes also get fresh lines from Gemini, but only while someone is
 watching. Gemini is asked after the ball has been sent, and is told only that
 ball and at most one more fact worked out by our code (the score, the batter's
 runs, the bowler's figures or the runs needed), never anything about fans or
-chat. Its line is refused if it holds any other number or name, or takes over 5
-seconds; then the ready-made
+chat. Its line is refused if it holds any other number or name, uses a word
+that isn't on our list of safe ones, or takes over 5 seconds; then the ready-made
 line stays. Requests are limited to 25 an hour and 200 a day, and spread out so
 one forgotten open tab can't use up the day.
+
+We also tried Google's Gemma 4 for a fresh line on every ball (26 December 2026,
+the same 20 simulated balls, free tier) and decided against it:
+
+| | Gemma 4 26B | Gemma 4 31B |
+|---|---|---|
+| Requests | 71 | 112 |
+| Lines that passed our checks | 11 | 2 |
+| Refused | 8 | 1 |
+| Failed | 52 | 109 |
+| Typical time when it answered | 1.3 s | 23.7 s |
+
+Most failures were Google being too busy. About one request in six gave a usable
+line, and those were no better than the ready-made ones, so it wasn't worth the
+extra code. This was one afternoon; other times may differ.
 
 ## Ask the match
 

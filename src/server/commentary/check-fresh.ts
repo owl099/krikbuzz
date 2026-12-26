@@ -21,7 +21,7 @@ export interface FreshFacts {
 
 /** Ordinary words a sentence may open with. Any other opening word could be a name nobody gave us. */
 const OPENERS = new Set(
-  [...Object.values(LINES).flat(), 'After Out Gone Six Wicket Bowled Caught Stumped Run LBW Timber Boom Bang That This What And With It The A An Off Over For Up Here There Now Maximum Down Goes Another So Just Oh Farewell Goodbye Yes Well Say Write Mark Put Add Make Sharpen Scorers Pencils Curtains Trouble Drama Hold Take Time Not Off Back Clean Disaster Heartbreak Party Success Joy Bye Hello Ink Look See Listen Can How Who Why You All Pure Sheer Only When While Still Talk Call Cue Count Let Get Got Give Scorekeepers Scorekeeper Listeners Folks Everyone Ladies Friends Grab Start End']
+  [...Object.values(LINES).flat(), 'After Out Gone Six Wicket Bowled Caught Stumped Run LBW Timber Boom Bang That This What And With It The A An Off Over For Up Here There Now Maximum Down Goes Another So Just Oh Farewell Goodbye Yes Hey Wow Folks Well Say Write Mark Put Add Make Sharpen Scorers Pencils Curtains Trouble Drama Hold Take Time Not Off Back Clean Bye Hello Ink Look See Listen Can How Who Why You All Pure Sheer Only When While Still Talk Call Cue Count Let Get Got Give Scorekeepers Scorekeeper Listeners Folks Everyone Ladies Friends Grab Start End']
     .join(' ')
     .replace(/\{\w+\}/g, ' ')
     .toLowerCase()
@@ -35,6 +35,27 @@ const KINDS: Partial<Record<Outcome, RegExp>> = {
   run_out: /\brun[ -]out\b/i,
   stumped: /\bstumped\b/i,
 };
+
+/**
+ * Every word a fresh line may use, besides the names and numbers we sent. A
+ * list of what's allowed, not of what isn't: Gemini will always find a new way
+ * to claim something nobody saw, and a word missing here only costs one line.
+ */
+const VOCABULARY = new Set([
+  ...OPENERS,
+  ...`
+  i we you your us our who what how when while still yet more most much many some any each every both even again also too indeed really truly simply
+  hey hello listen folks everyone everybody listeners ladies gentlemen friends dear there's that's it's here's let's don't can't won't isn't
+  scorer scorers scorekeeper scorekeepers pencil pencils pen pens ink write writing written note jot read reads reading tell call calling hold hats hat ready keep keeping page line lines
+  be been being is are was were am do did done have having had will would can could must may
+  get gets getting got gone go goes going give gives giving gave take takes taking took make makes making made put puts bring brings bringing brought add adds adding hit hits hitting strike strikes struck
+  move moves moving moved reach reaches reaching march marches marching tick ticks ticking climb climbs climbing trim trims trimming cut cuts cutting help helps helped stay stays staying remain remains remaining sit sits sitting stand stands standing rise rises slip slips slipping fall falls fell slide slides drop drops dropping
+  leave leaves leaving left depart departs departed departing walk walks walking exit exits farewell goodbye bye end ends ended ending finish finished over final finally say says said word
+  out dismissed dismisses dismissal removes removed claims claimed claiming scalp strikes trapped castled timber stumped caught bowled lbw run wicket wickets figures return returns
+  task sum equation drama trouble blow story chapter show duel battle contest job done question answer answers reply round win wins won winning lose loses lost
+  runs ball balls board total scoreboard scorebook book number numbers half dozen six sixes maximum boundary now just already moment news next up down on along away back off from into onto with without against after before between
+  `.split(/\s+/).filter(Boolean),
+]);
 
 const NEEDING = /\b(need(s|ed|ing)?|required?|requires|to win|to get|chase|target|equation)\b/i;
 
@@ -86,14 +107,20 @@ export function problemWithFresh(line: string, facts: FreshFacts, extra: Extra):
   for (const [, opener] of template.matchAll(/(?:^|[.!?:]\s*)([A-Z][A-Za-z]*)/g)) {
     if (!OPENERS.has(opener!.toLowerCase())) return `"${opener}" could be a name we did not give`;
   }
+  if (isWicket && extra.kind === 'batter' && /\b(reach|mov|climb|march)/i.test(template)) return 'gives a run to the batter who is out';
   // Fair here, though not in a ready-made line: a side or player reaching a number we sent, a bowler striking, a chase we mentioned.
   let rest = template
     .replace(/^_/, 'The _')
-    .replace(/\b(reach(es|ing)?|stands? at|innings of|knock of|stay of) (?=_)/g, 'at ')
+    .replace(/\b(reach(es|ing)?|(stand|sit)s? at|(slip|slide|fall|drop)s?( down)? to|innings of|knock of|stay of) (?=_)/g, 'at ')
     .replace(/\{bowler\} strikes\b/g, '{bowler} gets it')
     .replace(/\b(leaves|leaving) (?=[_{])/g, 'makes ')
     .replace(facts.outcome === 'six' ? /\bhits?( a)? six\b/gi : /$^/, 'gets six')
     .replace(/\?/g, '.');
   if (extra.kind === 'needed') rest = rest.replace(new RegExp(NEEDING, 'gi'), '_').replace(/\b(still|left)\b/g, '_');
-  return problemWithLine(rest, facts.outcome);
+  const problem = problemWithLine(rest, facts.outcome);
+  if (problem) return problem;
+  for (const word of rest.replace(/\{\w+\}/g, ' ').toLowerCase().match(/[a-z']+/g) ?? []) {
+    if (!VOCABULARY.has(word.replace(/^'+|'s?$/g, '')) && !VOCABULARY.has(word)) return `"${word}" is not on the list of safe words`;
+  }
+  return null;
 }

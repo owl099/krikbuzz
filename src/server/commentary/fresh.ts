@@ -48,7 +48,7 @@ export function factsFor({ ball, battingTeam, inningsBalls, target, oversLimit }
 const EXAMPLES: Record<Extra['kind'], { six: string[]; wicket: string[]; run_out: string[] }> = {
   none: {
     six: ['Six! E. Lobo asks the question, and T. Bose has the answer!', 'T. Bose, take a bow! That is a six, and the scorers need more ink!', 'What a reply to E. Lobo! T. Bose helps the side to six!'],
-    wicket: ['Bowled! E. Lobo wins the duel, and T. Bose must go!', 'Farewell, T. Bose! E. Lobo has the lbw and the last laugh!', 'E. Lobo has done it! T. Bose is caught, and the pencils are out!'],
+    wicket: ['Bowled! E. Lobo wins the duel, and T. Bose must go!', 'Farewell, T. Bose! E. Lobo has the lbw, and that is that!', 'E. Lobo has done it! T. Bose is caught, and the pencils are out!'],
     run_out: ['Run out! That is the end of the stay for T. Bose!', 'Oh, T. Bose! Run out, and there is nobody to blame but the scorebook!', 'The long walk begins for T. Bose, run out!'],
   },
   score: {
@@ -57,13 +57,13 @@ const EXAMPLES: Record<Extra['kind'], { six: string[]; wicket: string[]; run_out
     run_out: ['Run out! T. Bose must go, and Pune slip to 88/3!', 'Pune are 88/3, and T. Bose is the one run out!'],
   },
   batter: {
-    six: ['T. Bose is having a party! Six, and that makes it 41 off 27!', 'Six! T. Bose moves along to 41, and E. Lobo needs a rethink!'],
+    six: ['Hey, scorers! Six for T. Bose, and that makes it 41 off 27!', 'Six! T. Bose moves along to 41, and E. Lobo has no answer!'],
     wicket: ['T. Bose made 41 off 27, but E. Lobo has the final say! Caught!', 'The show is done! T. Bose is lbw for 41!'],
     run_out: ['Run out! T. Bose had 41 off 27, and it ends like this!', 'T. Bose is run out for 41, and what a way to go!'],
   },
   bowler: {
     six: [],
-    wicket: ['E. Lobo is enjoying this! T. Bose is bowled, and the figures read 3 for 24!', 'That is 3 for 24 for E. Lobo, and T. Bose is the latest to go!'],
+    wicket: ['Make a note, scorers! T. Bose is bowled by E. Lobo, and the figures read 3 for 24!', 'That is 3 for 24 for E. Lobo, and T. Bose is the latest to go!'],
     run_out: [],
   },
   needed: {
@@ -110,7 +110,7 @@ The voice I want, about other players. Match the spirit, but find your own words
 ${EXAMPLES[extra.kind][shape].map((e) => `- ${e}`).join('\n')}
 
 That data is ALL you know. Copy names exactly, and always name the ${isSix ? 'batter' : 'player who is out'} in full. ${numbers} Use no other name, and no other number, not even as a word${isSix ? ' except "six"' : ''}.${f.outcome === 'run_out' ? ' Say "run out" in those words; no bowler gets credit.' : ''}
-Never mention anything the data does not hold: the shot, the ball's speed, height, distance or direction, how well anyone played, fielders, keeper, umpire, crowd, pressure, celebrations, or anything before or after this ball. No he, she, his or her. No "over", "clean", "rattles", "beats", "launches", "again", "another", "big", "huge" or "massive".
+Never mention anything the data does not hold: the shot, the ball's speed, height, distance or direction, how well anyone played, fielders, keeper, umpire, crowd, pressure, mistakes, anyone's feelings or reactions, anyone looking for the ball, or anything before or after this ball. Use plain, everyday words. No he, she, his or her. No "over", "clean", "rattles", "beats", "launches", "again", "another", "big", "huge" or "massive".
 End with . or !`;
 }
 
