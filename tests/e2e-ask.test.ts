@@ -4,7 +4,7 @@ import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
-import { chromium, type Browser } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { buildApp } from '../src/server/app.js';
 import type { Picked } from '../src/server/ask/ai.js';
 import { balls } from '../src/server/db/schema.js';
@@ -16,6 +16,33 @@ import { getTestDb, truncateAll } from './setup/db.js';
 
 const MATCH = 'demo';
 const config = { oversLimit: 20, teamA: JAIPUR, teamB: KOCHI };
+
+/** Stands in for the browser's speech recognition; the test decides what it hears through `window.mic`. */
+function fakeSpeech() {
+  const w = window as any;
+  w.mic = null;
+  w.starts = 0;
+  delete w.SpeechRecognition;
+  w.webkitSpeechRecognition = class {
+    lang = '';
+    stopped = false;
+    aborted = false;
+    onstart: any; onresult: any; onerror: any; onend: any;
+    start() {
+      w.mic = this;
+      w.starts++;
+    }
+    stop() {
+      this.stopped = true;
+    }
+    abort() {
+      this.aborted = true;
+    }
+    hear(...words: string[]) {
+      this.onresult?.({ results: words.map((transcript) => [{ transcript }]) });
+    }
+  };
+}
 
 describe('Ask screen and fresh lines, with a real browser', () => {
   const { db, close } = getTestDb();
@@ -64,8 +91,15 @@ describe('Ask screen and fresh lines, with a real browser', () => {
       random.mockRestore();
     }
   }
-  async function open(path: string) {
-    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  async function open(path: string, opts: { speech?: boolean; width?: number; height?: number } = {}) {
+    const page = await (await browser.newContext({ viewport: { width: opts.width ?? 390, height: opts.height ?? 844 } })).newPage();
+    page.setDefaultTimeout(8_000);
+    if (opts.speech) await page.addInitScript(fakeSpeech);
+    else
+      await page.addInitScript(() => {
+        delete (window as any).SpeechRecognition;
+        delete (window as any).webkitSpeechRecognition;
+      });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(base + path, { waitUntil: 'domcontentloaded' });
@@ -79,7 +113,9 @@ describe('Ask screen and fresh lines, with a real browser', () => {
     await page.getByRole('button', { name: 'How many wides?' }).click();
     await page.getByText('No wides in this match so far.').waitFor();
     await page.getByText('From the scorecard, up to ball 0.1').waitFor();
+    // No microphone, or language choice, where the browser has no speech recognition.
     expect(await page.getByRole('button', { name: /mic|voice|speak/i }).count()).toBe(0);
+    expect(await page.getByRole('combobox').count()).toBe(0);
 
     let answer!: (p: Picked) => void;
     pick.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
@@ -109,6 +145,174 @@ describe('Ask screen and fresh lines, with a real browser', () => {
     await box.press('Enter');
     await page.getByText('Up to 6 questions a minute').waitFor();
     expect(errors).toEqual([]);
+    await page.context().close();
+  }, 30_000);
+
+  const mic = (page: Page) => page.getByRole('button', { name: 'Speak your question' });
+  const stopMic = (page: Page) => page.getByRole('button', { name: 'Stop listening' });
+  const question = (page: Page) => page.getByPlaceholder('Ask about this match');
+  /** Runs code against the fake recognition, as the browser would. */
+  const browserSays = (page: Page, what: (mic: any) => void) => page.evaluate(`(${what.toString()})(window.mic)`);
+  /** Writes down each question sent, and answers it here: the first test used up this minute's questions. */
+  async function catchAsks(page: Page) {
+    const sent: string[] = [];
+    await page.route('**/api/matches/*/ask', (r) => {
+      sent.push(r.request().postDataJSON().question);
+      return r.fulfill({ json: { answer: 'An answer.', source: 'From the test', figure: null, usedAi: false } });
+    });
+    return sent;
+  }
+  const inBox = (page: Page, text: string) => expect.poll(() => question(page).inputValue()).toBe(text);
+
+  it('spoken words land in the box to be corrected, and are only sent by pressing Ask', async () => {
+    await bowlSix();
+    const { page, errors } = await open('/ask', { speech: true });
+    const asks = await catchAsks(page);
+    await mic(page).click();
+    await page.getByText('Starting the microphone…').waitFor();
+    expect(await page.getByText('Listening…').count()).toBe(0); // not until it really is
+    await browserSays(page, (m) => m.onstart());
+    await page.getByText('Listening… Tap the mic to stop.').waitFor();
+    expect(await page.evaluate(() => (window as any).mic.lang)).toBe('en-IN');
+    await browserSays(page, (m) => m.hear('how many'));
+    await browserSays(page, (m) => m.hear('how many', 'whites'));
+    await inBox(page, 'how many whites');
+    await browserSays(page, (m) => m.onend());
+    await mic(page).waitFor();
+    await page.waitForTimeout(300);
+    expect(asks).toEqual([]);
+    await question(page).fill('how many wides');
+    await page.getByRole('button', { name: 'Ask', exact: true }).click();
+    await page.getByText('An answer.').waitFor();
+    expect(asks).toEqual(['how many wides']);
+    await inBox(page, '');
+    expect(errors).toEqual([]);
+    await page.context().close();
+  }, 30_000);
+
+  it('a second tap stops it, keeping the last words; typing or asking ends it at once', async () => {
+    const { page, errors } = await open('/ask', { speech: true });
+    const asks = await catchAsks(page);
+    await question(page).fill('who is');
+    await mic(page).click();
+    await browserSays(page, (m) => m.onstart());
+    await browserSays(page, (m) => m.hear('bat'));
+    await stopMic(page).click();
+    await mic(page).waitFor();
+    expect(await page.evaluate(() => (window as any).mic.stopped)).toBe(true);
+    await browserSays(page, (m) => (m.hear('batting'), m.onend()));
+    await inBox(page, 'who is batting'); // after what was typed
+    expect(await page.getByText('Nothing was heard').count()).toBe(0);
+
+    // Typing: late words don't undo it.
+    await mic(page).click();
+    await browserSays(page, (m) => (m.onstart(), m.hear('now')));
+    await question(page).fill('score');
+    await mic(page).waitFor();
+    expect(await page.evaluate(() => (window as any).mic.aborted)).toBe(true);
+    await browserSays(page, (m) => m.hear('now please'));
+    await page.waitForTimeout(200);
+    await inBox(page, 'score');
+
+    // Asking while it listens.
+    await mic(page).click();
+    await browserSays(page, (m) => (m.onstart(), m.hear('now')));
+    await page.getByRole('button', { name: 'Ask', exact: true }).click();
+    await browserSays(page, (m) => m.hear('now again'));
+    await vi.waitFor(() => expect(asks).toEqual(['score now']));
+    await inBox(page, '');
+    await vi.waitFor(async () => expect(await mic(page).isEnabled()).toBe(true));
+
+    // Changing your mind while it asks for permission, and leaving the page.
+    await mic(page).click();
+    await stopMic(page).click();
+    await mic(page).waitFor();
+    expect(await page.evaluate(() => (window as any).mic.aborted)).toBe(true);
+    await mic(page).click();
+    await browserSays(page, (m) => (m.onstart(), m.hear('word '.repeat(80))));
+    await expect.poll(async () => (await question(page).inputValue()).length).toBe(200);
+    await page.getByRole('link', { name: 'Card' }).click();
+    await vi.waitFor(async () => expect(await page.evaluate(() => (window as any).mic.aborted)).toBe(true));
+    expect(errors).toEqual([]);
+    await page.context().close();
+  }, 30_000);
+
+  it('listens in the chosen language, and remembers it', async () => {
+    const { page } = await open('/ask', { speech: true });
+    const language = page.getByLabel('Speak in');
+    await language.waitFor();
+    expect(await language.locator('option').allInnerTexts()).toEqual(['English (India)', 'Hindi']);
+    await language.selectOption('Hindi');
+    await page.reload();
+    await language.waitFor();
+    expect(await language.inputValue()).toBe('hi-IN');
+    await mic(page).click();
+    await browserSays(page, (m) => (m.onstart(), m.hear('स्कोर क्या है'), m.onend()));
+    expect(await page.evaluate(() => (window as any).mic.lang)).toBe('hi-IN');
+    await inBox(page, 'स्कोर क्या है');
+    await page.evaluate(() => localStorage.setItem('krikbuzz:speech-language', 'xx'));
+    await page.reload();
+    await language.waitFor();
+    expect(await language.inputValue()).toBe('en-IN');
+    await page.context().close();
+  }, 30_000);
+
+  it('says what went wrong, and works again on the next try', async () => {
+    const { page, errors } = await open('/ask', { speech: true });
+    await question(page).fill('kept');
+    for (const [error, message] of [
+      ['not-allowed', 'The microphone is blocked'],
+      ['service-not-allowed', 'Speech isn’t allowed here'],
+      ['audio-capture', 'No microphone was found'],
+      ['no-speech', 'Nothing was heard'],
+      ['network', 'Couldn’t reach the speech service'],
+      ['language-not-supported', 'can’t listen in that language'],
+      ['something-new', 'The mic stopped working'],
+    ] as const) {
+      await mic(page).click();
+      expect(await page.locator('p[aria-live="polite"]').innerText()).toBe(''); // the last message goes
+      await page.evaluate((e) => (window as any).mic.onerror({ error: e }), error);
+      await page.getByText(message).waitFor();
+      await mic(page).waitFor();
+      await inBox(page, 'kept');
+    }
+    await mic(page).click();
+    await browserSays(page, (m) => (m.onstart(), m.onend())); // ended without an error or a word
+    await page.getByText('Nothing was heard').waitFor();
+
+    await page.clock.install();
+    await mic(page).click();
+    await browserSays(page, (m) => m.onstart());
+    await page.clock.runFor(16_000); // a browser that never answers
+    await page.getByText('Nothing was heard').waitFor();
+    await mic(page).waitFor();
+    expect(errors).toEqual([]);
+    await page.context().close();
+  }, 30_000);
+
+  it.each([[320, 568], [390, 844], [1366, 768]])('fits at %i x %i, listening or not', async (width, height) => {
+    const { page } = await open('/ask', { speech: true, width, height });
+    async function check(button: ReturnType<typeof mic>) {
+      const boxes = [];
+      for (const part of [question(page), button, page.getByRole('button', { name: 'Ask', exact: true })]) boxes.push((await part.boundingBox())!);
+      for (const [i, box] of boxes.entries()) {
+        expect(box.x).toBeGreaterThanOrEqual(i === 0 ? 0 : boxes[i - 1]!.x + boxes[i - 1]!.width);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        expect(box.y).toBe(boxes[0]!.y);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(boxes[0]!.width).toBeGreaterThan(150);
+      const nav = (await page.getByRole('navigation').boundingBox())!;
+      expect(nav.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
+      expect(nav.y + nav.height).toBeLessThanOrEqual(height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      return boxes[0]!.y;
+    }
+    const still = await check(mic(page));
+    await mic(page).click();
+    await browserSays(page, (m) => m.onstart());
+    await page.getByText('Listening…').waitFor();
+    expect(await check(stopMic(page))).toBe(still); // nothing jumps under the finger
     await page.context().close();
   }, 30_000);
 

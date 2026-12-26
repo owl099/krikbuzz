@@ -4,6 +4,7 @@ import { MatchPage } from '../components/MatchPage.js';
 import { apiFetch, ApiError } from '../lib/api.js';
 import { useAuth } from '../lib/auth-context.js';
 import { useLiveMatch } from '../lib/useLiveMatch.js';
+import { SPEECH_LANGUAGES, useSpeech, type SpeechLanguage } from '../lib/useSpeech.js';
 
 const MATCH_ID = 'demo';
 
@@ -23,6 +24,8 @@ export function AskPage() {
   const [asking, setAsking] = useState(false);
   const askingRef = useRef(false); // set at once, so a double tap can't beat the re-render
 
+  const speech = useSpeech(setProblem);
+
   const listRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
@@ -31,6 +34,7 @@ export function AskPage() {
   /** Whatever goes wrong, a typed question goes back in the box. */
   async function ask(question: string, typed: boolean) {
     if (!question || askingRef.current) return;
+    speech.cancel();
     askingRef.current = true;
     setAsking(true);
     setProblem(null);
@@ -54,6 +58,14 @@ export function AskPage() {
   function submit(event: FormEvent) {
     event.preventDefault();
     void ask(draft.trim(), true);
+  }
+
+  /** Spoken words go after whatever is already in the box, and wait there for the fan to press Ask. */
+  function tapMic() {
+    if (speech.status !== 'off') return speech.stop();
+    setProblem(null);
+    const before = draft.trim();
+    speech.start((words) => setDraft(`${before} ${words}`.trim().slice(0, ASK_MAX_LENGTH)));
   }
 
   return (
@@ -92,7 +104,36 @@ export function AskPage() {
       <p aria-live="polite" className={`m-0 flex-none px-4 font-semibold text-wicket lg:px-[140px] ${problem ? 'pt-1.5' : ''}`}>
         {problem}
       </p>
-      <form onSubmit={submit} className="flex flex-none gap-2 px-4 py-2.5 lg:px-[140px]">
+      {speech.supported && (
+        <div className="flex h-11 flex-none items-center px-4 text-[15px] lg:px-[140px]">
+          <p role="status" className={`m-0 flex items-center gap-2 font-semibold ${speech.status === 'off' ? 'sr-only' : ''}`}>
+            {speech.status === 'starting' && 'Starting the microphone…'}
+            {speech.status === 'listening' && (
+              <>
+                <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-wicket motion-safe:animate-pulse" />
+                Listening… Tap the mic to stop.
+              </>
+            )}
+          </p>
+          {speech.status === 'off' && (
+            <label className="flex items-center gap-1.5 text-muted">
+              Speak in
+              <select
+                value={speech.language}
+                onChange={(e) => speech.setLanguage(e.target.value as SpeechLanguage)}
+                className="h-11 border-0 bg-transparent font-mukta text-[16px] font-semibold text-ink"
+              >
+                {SPEECH_LANGUAGES.map(({ code, label }) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+      <form onSubmit={submit} className={`flex flex-none gap-2 px-4 pb-2.5 lg:px-[140px] ${speech.supported ? '' : 'pt-2.5'}`}>
         <input
           type="text"
           aria-label="Your question"
@@ -101,9 +142,26 @@ export function AskPage() {
           enterKeyHint="send"
           maxLength={ASK_MAX_LENGTH}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            // Typing takes over, so late words can't undo a correction.
+            speech.cancel();
+            setDraft(e.target.value);
+          }}
           className="h-[50px] w-full min-w-0 flex-1 rounded-input border-[1.5px] border-[#74878C] bg-white px-3.5 font-mukta text-[16px] text-ink placeholder:text-[#655357]"
         />
+        {speech.supported && (
+          <button
+            type="button"
+            aria-label={speech.status === 'off' ? 'Speak your question' : 'Stop listening'}
+            disabled={asking}
+            onClick={tapMic}
+            className={`flex h-[50px] w-[50px] flex-none items-center justify-center rounded-input border-0 disabled:opacity-50 ${speech.status === 'off' ? 'bg-champagne text-ink' : 'bg-wicket text-white'}`}
+          >
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              {speech.status === 'off' ? <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4" /> : <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />}
+            </svg>
+          </button>
+        )}
         <button
           type="submit"
           aria-label="Ask"

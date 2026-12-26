@@ -103,6 +103,12 @@ from the saved balls and the sentences are ours. It also knows the best
 and biggest over, the biggest partnership and the most economical bowler of an innings. If the data can't answer, it
 says so. Questions are not saved.
 
+A fan can also tap the microphone and speak in English (India) or Hindi. The words
+go in the question box to be checked, and are never sent by themselves. This uses
+the browser's own speech recognition, and the browser may send the audio to its own
+speech service; our server never gets it. Where the browser has none, there is no
+microphone button.
+
 ## Alerts
 
 Fans who are logged in can tap "Alert me" on Live to get a notification for
@@ -153,5 +159,5 @@ out-of-order balls and how long delivery took. GitHub runs it every 6 hours.
 
 - Redis fan-out, so more than one server can send balls. Tested with 50 fans on one.
 - Pausing the demo match or choosing the next ball from the Admin page.
-- The microphone button on Ask the match, and offline mode.
+- Offline mode.
 - More than one match: the list shows the one demo match.
