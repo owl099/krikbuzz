@@ -230,7 +230,7 @@ describe('Predict and Scorecard screens, with a real browser', () => {
     await bowl(WICKET, 5);
     await bowl(WICKET); // over 2 under way, 6 down
     await savePick(auth.token, 1, 3, '0-5');
-    await see(card.page, 'yet to bat');
+    await see(card.page, 'Yet to bat: T. Singh, L. Das, S. Bhati, H. Rao');
     await card.page.getByRole('tab', { name: 'Kochi' }).click();
     await see(card.page, 'Innings 2 hasn’t started yet');
 

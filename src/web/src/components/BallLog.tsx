@@ -1,4 +1,5 @@
 import type { BallMessage } from '../../../shared/types.js';
+import { ballNumber } from '../../../shared/ballNumber.js';
 import { describeBall } from '../lib/describeBall.js';
 import { BallChip } from './BallChip.js';
 
@@ -10,7 +11,7 @@ export function BallLog({ balls }: { balls: BallMessage[] }) {
       {mostRecentFirst.map((ball) => (
         <article key={ball.seq} className="grid grid-cols-[36px_36px_minmax(0,1fr)] gap-2.5 border-b border-line py-2.5">
           <span className="font-khand text-[19px] font-semibold leading-[34px] text-ink">
-            {ball.over}.{ball.ballInOver}
+            {ballNumber(ball)}
           </span>
           <BallChip ball={ball} />
           <p className="m-0 font-mukta text-[15px] text-ink">{describeBall(ball)}</p>

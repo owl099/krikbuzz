@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { DEMO_MATCH_CONFIG } from '../../../shared/roster.js';
 import { deriveInningsTabs, type InningsTab } from '../../../shared/inningsTabs.js';
 import { computeScorecard } from '../../../shared/scorecard.js';
-import { deriveInningsScorecard, type BattingRow } from '../../../shared/scorecardDetail.js';
+import { deriveInningsScorecard } from '../../../shared/scorecardDetail.js';
 import type { BallMessage } from '../../../shared/types.js';
 import { MatchPage } from '../components/MatchPage.js';
 import { shortTeamName } from '../lib/format.js';
@@ -28,13 +28,10 @@ function TableHead({ columns }: { columns: [string, string, string, string] }) {
   );
 }
 
-function statusText(status: BattingRow['status']): string {
-  if (status.kind === 'out') return status.text;
-  return status.kind === 'not_out' ? 'not out' : 'yet to bat';
-}
-
 function InningsCard({ tab }: { tab: InningsTab<BallMessage> }) {
   const card = deriveInningsScorecard(tab.balls, tab.battingTeam.battingOrder, tab.bowlingTeam.bowlers);
+  const batted = card.batting.filter((row) => row.status.kind !== 'yet_to_bat');
+  const yetToBat = card.batting.filter((row) => row.status.kind === 'yet_to_bat').map((row) => row.name);
   const tableClass = 'w-full border-separate border-spacing-0 text-[15px] leading-[1.3]';
 
   return (
@@ -42,21 +39,20 @@ function InningsCard({ tab }: { tab: InningsTab<BallMessage> }) {
       <table className={tableClass}>
         <TableHead columns={['Batting', 'R', 'B', 'SR']} />
         <tbody>
-          {card.batting.map((row) => {
-            const batted = row.status.kind !== 'yet_to_bat';
-            return (
-              <tr key={row.name}>
-                <th scope="row" className={`${CELL} text-left font-semibold`}>
-                  {row.name}
-                  <br />
-                  <span className="text-[14px] font-normal text-muted">{statusText(row.status)}</span>
-                </th>
-                <td className={`${NUM} font-bold`}>{batted && row.runs}</td>
-                <td className={NUM}>{batted && row.balls}</td>
-                <td className={NUM}>{row.strikeRate?.toFixed(1)}</td>
-              </tr>
-            );
-          })}
+          {batted.map((row) => (
+            <tr key={row.name}>
+              <th scope="row" className={`${CELL} text-left font-semibold`}>
+                {row.name}
+                <br />
+                <span className="text-[14px] font-normal text-muted">
+                  {row.status.kind === 'out' ? row.status.text : 'not out'}
+                </span>
+              </th>
+              <td className={`${NUM} font-bold`}>{row.runs}</td>
+              <td className={NUM}>{row.balls}</td>
+              <td className={NUM}>{row.strikeRate?.toFixed(1)}</td>
+            </tr>
+          ))}
           <tr>
             <th scope="row" className={`${CELL} text-left font-semibold`}>
               Extras
@@ -77,6 +73,12 @@ function InningsCard({ tab }: { tab: InningsTab<BallMessage> }) {
           </tr>
         </tbody>
       </table>
+
+      {yetToBat.length > 0 && (
+        <p className="m-0 text-[14px] text-muted">
+          <span className="font-semibold">Yet to bat:</span> {yetToBat.join(', ')}
+        </p>
+      )}
 
       <table className={tableClass}>
         <TableHead columns={['Bowling', 'O', 'R', 'W']} />
