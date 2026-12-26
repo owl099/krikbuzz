@@ -67,6 +67,7 @@ describe('WS-down fallback: polling kicks in and hands back cleanly, with a real
 
       const vite = await createViteServer({
         root: webRoot(),
+        cacheDir: fileURLToPath(new URL('../node_modules/.vite-e2e-fallback', import.meta.url)),
         logLevel: 'error',
         plugins: [react()],
         server: {
