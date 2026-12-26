@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth-context.js';
 
 export function HeaderPill() {
   const { auth, logout } = useAuth();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -34,6 +35,7 @@ export function HeaderPill() {
     return (
       <Link
         to="/login"
+        state={{ from: pathname }}
         className="relative flex items-center gap-1.5 rounded-full bg-peacock-deep px-3 py-1 font-mukta text-[14px] font-semibold text-white no-underline"
       >
         Log in

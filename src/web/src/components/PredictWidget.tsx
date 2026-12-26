@@ -1,26 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { Bucket, OpenOver } from '../../../shared/predictions.js';
 import { useAuth } from '../lib/auth-context.js';
 import { apiFetch, ApiError } from '../lib/api.js';
+import { bucketLabel, pluralize } from '../lib/format.js';
+import type { MyPicks } from '../lib/useMyPicks.js';
 import { clearPendingPick, readPendingPick, savePendingPick } from '../lib/pendingPick.js';
-
-interface MyPick {
-  round: number;
-  innings: number;
-  over: number;
-  bucket: Bucket;
-  points: number | null;
-}
 
 const BUCKETS: Bucket[] = ['0-5', '6-10', '11+'];
 
-export function PredictWidget({ matchId, openOver }: { matchId: string; openOver: OpenOver | null }) {
+export function PredictWidget({
+  matchId,
+  openOver,
+  myPicks,
+  large = false,
+}: {
+  matchId: string;
+  openOver: OpenOver | null;
+  myPicks: MyPicks;
+  /** The Predict screen's bigger version of the same panel. */
+  large?: boolean;
+}) {
   const { auth } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [selected, setSelected] = useState<Bucket | null>(null);
-  const [myPicks, setMyPicks] = useState<MyPick[]>([]);
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const retriedRef = useRef(false);
@@ -29,28 +33,9 @@ export function PredictWidget({ matchId, openOver }: { matchId: string; openOver
   const openOverKey = openOver ? `${openOver.round}-${openOver.innings}-${openOver.over}` : null;
 
   useEffect(() => {
-    if (!auth) {
-      setMyPicks([]);
-      return;
-    }
-    let cancelled = false;
-    apiFetch<{ picks: MyPick[] }>(`/api/matches/${matchId}/predictions/mine`, { token: auth.token })
-      .then((data) => {
-        if (!cancelled) setMyPicks(data.picks);
-      })
-      .catch(() => {
-        // Non-fatal: "already picked" just won't be pre-filled this time.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [auth, matchId, openOverKey]);
-
-  useEffect(() => {
     if (openOverKey !== prevOpenOverKeyRef.current) {
       prevOpenOverKeyRef.current = openOverKey;
       setSelected(null);
-      setSavedMessage(null);
       setErrorMessage(null);
     }
   }, [openOverKey]);
@@ -59,7 +44,7 @@ export function PredictWidget({ matchId, openOver }: { matchId: string; openOver
     if (!openOver) return;
     if (!auth) {
       savePendingPick({ matchId, round: openOver.round, innings: openOver.innings, over: openOver.over, bucket });
-      navigate('/login');
+      navigate('/login', { state: { from: pathname } });
       return;
     }
     setSaving(true);
@@ -70,12 +55,11 @@ export function PredictWidget({ matchId, openOver }: { matchId: string; openOver
         token: auth.token,
         body: { innings: openOver.innings, over: openOver.over, bucket },
       });
-      setSavedMessage('Pick saved.');
-      setMyPicks((prev) => [...prev, { round: openOver.round, innings: openOver.innings, over: openOver.over, bucket, points: null }]);
+      myPicks.addSaved({ round: openOver.round, innings: openOver.innings, over: openOver.over, bucket, points: null, actualRuns: null });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         savePendingPick({ matchId, round: openOver.round, innings: openOver.innings, over: openOver.over, bucket });
-        navigate('/login');
+        navigate('/login', { state: { from: pathname } });
         return;
       }
       setErrorMessage(err instanceof ApiError ? err.message : 'Could not save your pick. Try again.');
@@ -103,23 +87,19 @@ export function PredictWidget({ matchId, openOver }: { matchId: string; openOver
 
   if (!openOver) return null;
 
-  const savedPick = myPicks.find((p) => p.round === openOver.round && p.innings === openOver.innings && p.over === openOver.over) ?? null;
+  const savedPick = myPicks.picks.find((p) => p.round === openOver.round && p.innings === openOver.innings && p.over === openOver.over) ?? null;
   const displayBucket = savedPick?.bucket ?? selected;
 
   return (
-    <section aria-label="Predict the next over" className="mx-4 rounded-panel bg-champagne px-3.5 pb-3.5 pt-3 font-mukta">
+    <section aria-label="Predict the next over" className={`flex-none bg-champagne font-mukta ${large ? 'rounded-[16px] px-4 pb-4 pt-3.5' : 'mx-4 rounded-panel px-3.5 pb-3.5 pt-3'}`}>
       <div className="flex items-baseline justify-between">
-        <h2 className="m-0 font-khand text-[23px] font-bold leading-[1.1] text-ink">Runs in over {openOver.over}?</h2>
-        <span className="text-[14px] font-semibold text-ink">
-          {savedPick
-            ? 'Saved'
-            : openOver.ballsToLock > 0
-              ? `Locks in ${openOver.ballsToLock} ball${openOver.ballsToLock === 1 ? '' : 's'}`
-              : 'Locking…'}
+        <h2 className={`m-0 font-khand font-bold leading-[1.1] text-ink ${large ? 'text-[28px]' : 'text-[23px]'}`}>Runs in over {openOver.over}?</h2>
+        <span className={`font-semibold text-ink ${large ? 'text-[15px]' : 'text-[14px]'}`}>
+          {openOver.ballsToLock > 0 ? `Locks in ${pluralize(openOver.ballsToLock, 'ball')}` : 'Locking…'}
         </span>
       </div>
 
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className={`grid grid-cols-3 gap-2 ${large ? 'mt-2.5' : 'mt-2'}`}>
         {BUCKETS.map((bucket) => (
           <button
             key={bucket}
@@ -127,11 +107,11 @@ export function PredictWidget({ matchId, openOver }: { matchId: string; openOver
             aria-pressed={displayBucket === bucket}
             disabled={!!savedPick}
             onClick={() => setSelected(bucket)}
-            className={`h-12 rounded-input border-2 border-ink font-khand text-[23px] font-bold leading-none disabled:opacity-80 ${
+            className={`border-2 border-ink font-khand font-bold leading-none ${large ? 'h-14 rounded-btn text-[27px]' : 'h-12 rounded-input text-[23px]'} ${
               displayBucket === bucket ? 'bg-ink text-white' : 'bg-transparent text-ink'
             }`}
           >
-            {bucket}
+            {bucketLabel(bucket)}
           </button>
         ))}
       </div>
@@ -152,7 +132,9 @@ export function PredictWidget({ matchId, openOver }: { matchId: string; openOver
           {errorMessage}
         </p>
       )}
-      {savedMessage && !errorMessage && <p className="mt-2 font-mukta text-[14px] font-semibold text-ink">{savedMessage}</p>}
+      <p aria-live="polite" className={`m-0 font-semibold text-ink ${savedPick ? (large ? 'mt-2.5 text-[15px]' : 'mt-2 text-[14px]') : ''}`}>
+        {savedPick && `${bucketLabel(savedPick.bucket)} saved. 10 points if right, 3 if one bucket out.`}
+      </p>
     </section>
   );
 }

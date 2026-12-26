@@ -1,4 +1,5 @@
 import { useLiveMatch } from '../lib/useLiveMatch.js';
+import { useMyPicks } from '../lib/useMyPicks.js';
 import { pluralize } from '../lib/format.js';
 import { HeaderPill } from '../components/HeaderPill.js';
 import { BottomNav } from '../components/BottomNav.js';
@@ -17,6 +18,7 @@ function connectionLabel(connection: string): string {
 
 export function LivePage() {
   const live = useLiveMatch(MATCH_ID);
+  const myPicks = useMyPicks(MATCH_ID, live);
 
   if (live.status === 'loading') {
     return (
@@ -137,7 +139,7 @@ export function LivePage() {
             </section>
           )}
 
-          <PredictWidget matchId={MATCH_ID} openOver={live.openOver} />
+          <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} />
 
           <BallLog balls={live.currentInningsBalls} />
         </>

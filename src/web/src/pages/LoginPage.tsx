@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth-context.js';
 import { apiFetch, ApiError } from '../lib/api.js';
 
@@ -19,6 +19,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -29,7 +30,7 @@ export function LoginPage() {
       const body = mode === 'signup' ? { name, email, password } : { email, password };
       const data = await apiFetch<AuthResponse>(path, { method: 'POST', body });
       login(data);
-      navigate('/');
+      navigate(from);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
     } finally {
