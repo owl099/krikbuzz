@@ -15,6 +15,16 @@ import { archiveRanDuring, logIfSlow, trackArchive } from './slow-ball.js';
 const LEADERBOARD_BROADCAST_LIMIT = 50;
 const KEEP_ROUNDS = 5;
 
+export interface SentBall {
+  matchId: string;
+  ball: BallRow;
+  battingTeam: string;
+  /** This innings up to and including the ball. */
+  inningsBalls: Pick<BallRow, 'seq' | 'isLegal' | 'batterRuns' | 'extraRuns' | 'isWicket'>[];
+}
+/** Told about each ball once it has been sent. Not waited for, and must never throw. */
+export type OnBallSent = (sent: SentBall) => Promise<void>;
+
 export class MatchNotFoundError extends Error {
   constructor(matchId: string) {
     super(`Match not found: ${matchId}`);
@@ -37,6 +47,7 @@ export async function bowlNextBall(opts: {
   hub: WsHub;
   matchId: string;
   config: MatchConfig;
+  onBallSent?: OnBallSent;
   /** Test-only hook: runs right after the row lock is acquired, before the insert. */
   onLocked?: () => Promise<void>;
 }): Promise<void> {
@@ -84,7 +95,8 @@ export async function bowlNextBall(opts: {
       await scoreOver(tx, matchId, overEnded);
     }
 
-    return { inserted, overEnded, roundStarted: nextState.round > roundBefore ? nextState.round : null };
+    const inningsBalls = [...roundBalls.filter((b) => b.innings === state.innings), inserted!];
+    return { inserted, inningsBalls, battingTeam: state.battingTeam.name, overEnded, roundStarted: nextState.round > roundBefore ? nextState.round : null };
   });
 
   // Save first, then send: the transaction above already committed by now.
@@ -105,6 +117,7 @@ export async function bowlNextBall(opts: {
         archive: archiveRanDuring(matchId, startedAt),
       }),
     );
+    void opts.onBallSent?.({ matchId, ball: result.inserted, battingTeam: result.battingTeam, inningsBalls: result.inningsBalls });
   }
   if (result.overEnded) {
     const { entries } = await getLeaderboard(db, matchId, { limit: LEADERBOARD_BROADCAST_LIMIT });

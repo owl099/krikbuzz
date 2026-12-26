@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import type { BallMessage } from '../../shared/types.js';
+import type { BallMessage, CommentaryMessage } from '../../shared/types.js';
 import type { ChatDeleted, ChatMessage } from '../../shared/chat.js';
 import type { LeaderboardEntry } from '../matches/leaderboard.js';
 
@@ -167,6 +167,15 @@ export class WsHub {
    * order, so it can never hold a ball back.
    */
   broadcastChat(matchId: string, message: ChatMessage): void {
+    this.sendAside(matchId, message);
+  }
+
+  /** Like chat: outside the ball queues. A client that misses it still has the ball's own line. */
+  broadcastCommentary(matchId: string, message: CommentaryMessage): void {
+    this.sendAside(matchId, message);
+  }
+
+  private sendAside(matchId: string, message: ChatMessage | CommentaryMessage): void {
     const data = JSON.stringify(message);
     for (const { socket } of this.subscribersByMatch.get(matchId) ?? []) {
       if (socket.readyState === socket.OPEN && !(socket.bufferedAmount > CHAT_BACKLOG_BYTES)) socket.send(data);

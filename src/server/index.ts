@@ -10,6 +10,7 @@ import { DEMO_MATCH_CONFIG } from '../shared/roster.js';
 import { requireJwtSecret } from './env.js';
 import { gracefulShutdown } from './shutdown.js';
 import { moderatorFromEnv } from './chat/moderation.js';
+import { freshLinesFromEnv } from './commentary/fresh.js';
 import { seedAdmin } from './db/seed.js';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -55,7 +56,9 @@ const demoConfig = {
 };
 const matchConfigs = new Map([[DEMO_MATCH_CONFIG.matchId, demoConfig]]);
 
-const app = await buildApp({ db, hub, jwtSecret, matchConfigs, chatDb, moderate: moderatorFromEnv(process.env) });
+const onBallSent = freshLinesFromEnv(process.env, { db: chatDb, hub });
+
+const app = await buildApp({ db, hub, jwtSecret, matchConfigs, chatDb, onBallSent, moderate: moderatorFromEnv(process.env) });
 
 const simulator = await startSimulator({
   databaseUrl,
@@ -63,6 +66,7 @@ const simulator = await startSimulator({
   hub,
   matchId: DEMO_MATCH_CONFIG.matchId,
   config: demoConfig,
+  onBallSent,
 });
 
 if (!simulator.isRunning) {

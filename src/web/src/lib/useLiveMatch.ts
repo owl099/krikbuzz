@@ -4,7 +4,7 @@ import { DEMO_MATCH_CONFIG } from '../../../shared/roster.js';
 import { computeChaseStatus, computeScorecard } from '../../../shared/scorecard.js';
 import { computeOpenOver, type OpenOver } from '../../../shared/predictions.js';
 import { deriveBatters, deriveBowlerFigures } from '../../../shared/liveDisplay.js';
-import type { BallMessage } from '../../../shared/types.js';
+import type { BallMessage, CommentaryMessage } from '../../../shared/types.js';
 import type { ChatDeleted, ChatMessage } from '../../../shared/chat.js';
 import { apiFetch } from './api.js';
 
@@ -227,6 +227,11 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
         }
         if (msg.type === 'chat' || msg.type === 'chat_deleted') {
           onChatRef.current?.(msg as unknown as ChatMessage | ChatDeleted);
+          return;
+        }
+        if (msg.type === 'commentary') {
+          const { seq, text } = msg as unknown as CommentaryMessage;
+          setState((s) => ({ ...s, roundBalls: s.roundBalls.map((b) => (b.seq === seq ? { ...b, commentary: text } : b)) }));
           return;
         }
         if (msg.type !== 'ball') return;

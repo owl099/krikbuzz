@@ -116,6 +116,23 @@ export const predictions = pgTable(
   }),
 );
 
+// One row per request to Gemini for a fresh commentary line: what the hourly
+// and daily limits count. Rows go after a week.
+export const geminiRequests = pgTable(
+  'gemini_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    matchId: text('match_id').notNull(),
+    seq: integer('seq').notNull(),
+    askedAt: timestamp('asked_at', { withTimezone: true }).notNull().defaultNow(),
+    outcome: text('outcome'), // 'used' | 'refused: why' | 'too slow' | 'failed: why'
+    line: text('line'),
+  },
+  (table) => ({
+    askedAt: index('gemini_requests_asked_at').on(table.askedAt),
+  }),
+);
+
 export const chat = pgTable(
   'chat',
   {

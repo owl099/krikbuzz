@@ -5,7 +5,7 @@ import type { WsHub } from '../ws/hub.js';
 import { balls, matches, predictions } from '../db/schema.js';
 import { computeOpenOver, isBucket, type Bucket } from '../../shared/predictions.js';
 import { getLeaderboard } from './leaderboard.js';
-import { bowlNextBall, MatchNotFoundError } from '../simulator/bowl.js';
+import { bowlNextBall, MatchNotFoundError, type OnBallSent } from '../simulator/bowl.js';
 import type { MatchConfig } from '../../shared/reducer.js';
 
 interface PredictionBody {
@@ -30,9 +30,9 @@ function isUniqueViolation(err: unknown): boolean {
 
 export function registerPredictionsRoutes(
   app: FastifyInstance,
-  opts: { db: Db; hub: WsHub; matchConfigs: Map<string, MatchConfig> },
+  opts: { db: Db; hub: WsHub; matchConfigs: Map<string, MatchConfig>; onBallSent?: OnBallSent },
 ) {
-  const { db, hub, matchConfigs } = opts;
+  const { db, hub, matchConfigs, onBallSent } = opts;
 
   app.post<{ Params: { id: string }; Body: PredictionBody }>(
     '/api/matches/:id/predictions',
@@ -167,7 +167,7 @@ export function registerPredictionsRoutes(
       if (!config) return reply.code(404).send({ error: 'Match not found' });
 
       try {
-        await bowlNextBall({ db, hub, matchId: id, config });
+        await bowlNextBall({ db, hub, matchId: id, config, onBallSent });
       } catch (err) {
         if (err instanceof MatchNotFoundError) return reply.code(404).send({ error: 'Match not found' });
         throw err;

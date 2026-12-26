@@ -8,6 +8,7 @@ import { registerChatRoutes } from './chat/routes.js';
 import { createModerator, type Moderator } from './chat/moderation.js';
 import { registerWs } from './ws/plugin.js';
 import { registerWebStatic } from './web-static.js';
+import type { OnBallSent } from './simulator/bowl.js';
 import type { WsHub } from './ws/hub.js';
 import type { MatchConfig } from '../shared/reducer.js';
 
@@ -41,6 +42,8 @@ export async function buildApp(opts: {
   chatDb?: Db;
   /** Defaults to the word list alone. */
   moderate?: Moderator;
+  /** For balls bowled by POST /simulate. */
+  onBallSent?: OnBallSent;
 }) {
   const app = Fastify({ logger: false });
 
@@ -54,6 +57,7 @@ export async function buildApp(opts: {
     db: opts.db,
     hub: opts.hub,
     matchConfigs: opts.matchConfigs ?? new Map(),
+    onBallSent: opts.onBallSent,
   });
   registerChatRoutes(app, { db: opts.chatDb ?? opts.db, hub: opts.hub, moderate: opts.moderate ?? createModerator() });
   await registerWs(app, opts.hub);

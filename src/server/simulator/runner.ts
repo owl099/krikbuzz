@@ -2,7 +2,7 @@ import postgres from 'postgres';
 import type { Db } from '../db/client.js';
 import type { WsHub } from '../ws/hub.js';
 import type { MatchConfig } from '../../shared/reducer.js';
-import { bowlNextBall, ensureMatchRow } from './bowl.js';
+import { bowlNextBall, ensureMatchRow, type OnBallSent } from './bowl.js';
 
 const TICK_MS = 2500;
 const LOCK_RETRY_MS = 2000;
@@ -60,6 +60,7 @@ export async function startSimulator(opts: {
   config: MatchConfig;
   tickMs?: number;
   lockRetryMs?: number;
+  onBallSent?: OnBallSent;
   /** Test-only hook forwarded to every bowlNextBall call this simulator makes. */
   onLocked?: () => Promise<void>;
 }): Promise<SimulatorHandle> {
@@ -168,7 +169,7 @@ export async function startSimulator(opts: {
           void acquireThenRun();
           return;
         }
-        await bowlNextBall({ db, hub, matchId, config, onLocked: opts.onLocked });
+        await bowlNextBall({ db, hub, matchId, config, onBallSent: opts.onBallSent, onLocked: opts.onLocked });
       } catch (err) {
         // eslint-disable-next-line no-console
         console.error('[simulator] tick failed', err);

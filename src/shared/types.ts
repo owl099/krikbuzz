@@ -19,6 +19,13 @@ export interface BallMessage {
   commentary: string | null;
 }
 
+/** A fresh line for a ball already sent, replacing the one it came with. */
+export interface CommentaryMessage {
+  type: 'commentary';
+  seq: number;
+  text: string;
+}
+
 export interface BallRow {
   seq: number;
   round: number;
