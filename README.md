@@ -103,6 +103,26 @@ from the saved balls and the sentences are ours. It also knows the best
 and biggest over, the biggest partnership and the most economical bowler of an innings. If the data can't answer, it
 says so. Questions are not saved.
 
+## Alerts
+
+Fans who are logged in can tap "Alert me" on Live to get a notification for
+wickets, sixes or both, even when the app is closed. Alerts are for the current
+match only and can be turned off at any time.
+
+They use standard Web Push: a service worker, the `web-push` package and a table
+of subscriptions. The server only sends to the known push services (Google,
+Mozilla, Microsoft and Apple), saves at most 5 browsers for each fan, and deletes
+the ones that are gone. An alert starts after its ball has been saved and sent.
+Nothing waits for it, it isn't retried, and it is dropped after a minute. The
+text comes from the saved balls. The service worker caches nothing.
+
+On an iPhone or iPad (iOS 16.4 or later) the app must first be added to the Home
+Screen; the button shows how.
+
+To turn alerts on, make a pair of keys with `npx web-push generate-vapid-keys`
+and set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Without them the button is
+hidden. Changing the keys ends the alerts that are on.
+
 ## Testing
 
 ```bash
@@ -123,5 +143,5 @@ out-of-order balls and how long delivery took. GitHub runs it every 6 hours.
 
 - Redis fan-out, so more than one server can send balls. Tested with 50 fans on one.
 - Pausing the demo match or choosing the next ball from the Admin page.
-- The microphone button on Ask the match, wicket alerts and offline mode.
+- The microphone button on Ask the match, and offline mode.
 - More than one match: the list shows the one demo match.

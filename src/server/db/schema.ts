@@ -155,6 +155,29 @@ export const geminiRequests = pgTable(
   }),
 );
 
+// One per browser a fan turned alerts on in. For one round only: deleted when
+// the next one starts, when turned off, or when the push service says it's gone.
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** No link to `matches`: checking one locks the row a ball needs. */
+    matchId: text('match_id').notNull(),
+    round: integer('round').notNull(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    wickets: boolean('wickets').notNull(),
+    sixes: boolean('sixes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    oncePerBrowser: uniqueIndex('push_subscriptions_match_endpoint').on(table.matchId, table.endpoint),
+    byUser: index('push_subscriptions_user').on(table.userId),
+  }),
+);
+
 export const chat = pgTable(
   'chat',
   {

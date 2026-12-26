@@ -43,6 +43,13 @@
       "when": 1798293914428,
       "tag": "0005_innings_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798299947492,
+      "tag": "0006_push_subscriptions",
+      "breakpoints": true
     }
   ]
 }

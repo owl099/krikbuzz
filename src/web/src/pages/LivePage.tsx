@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth-context.js';
 import { summaryHeading } from '../lib/summaryHeading.js';
 import { HeaderPill } from '../components/HeaderPill.js';
 import { BottomNav } from '../components/BottomNav.js';
+import { AlertButton } from '../components/AlertButton.js';
 import { BallChip } from '../components/BallChip.js';
 import { BallLog } from '../components/BallLog.js';
 import { PredictWidget } from '../components/PredictWidget.js';
@@ -110,13 +111,14 @@ export function LivePage() {
           </p>
         )}
 
-        <div className="relative mt-1 flex gap-4 text-[14px]">
+        <div className="relative mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
           {live.scorecard && <span>Run rate {live.scorecard.runRate.toFixed(2)}</span>}
           {live.firstInningsScorecard && (
             <span>
               {live.bowlingTeamName} {live.firstInningsScorecard.runs}/{live.firstInningsScorecard.wickets}
             </span>
           )}
+          <AlertButton matchId={MATCH_ID} round={live.round} />
         </div>
       </header>
 

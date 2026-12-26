@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { turnOffAlerts } from '../lib/push.js';
 import { useAuth } from '../lib/auth-context.js';
 
 export function HeaderPill() {
@@ -69,6 +70,8 @@ export function HeaderPill() {
             role="menuitem"
             onClick={() => {
               setOpen(false);
+              // The next person on this phone shouldn't get this fan's alerts.
+              turnOffAlerts('demo', auth.token).catch(() => {});
               logout();
             }}
             className="w-full border-0 bg-transparent px-4 py-2.5 text-left font-mukta text-[15px] font-semibold text-ink"

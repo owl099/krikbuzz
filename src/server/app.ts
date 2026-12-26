@@ -8,6 +8,7 @@ import type { PickLookup } from './ask/ai.js';
 import { registerAskRoutes } from './ask/routes.js';
 import { registerChatRoutes } from './chat/routes.js';
 import { createModerator, type Moderator } from './chat/moderation.js';
+import { registerPushRoutes } from './push/routes.js';
 import { registerWs } from './ws/plugin.js';
 import { registerWebStatic } from './web-static.js';
 import type { OnBallSent } from './simulator/bowl.js';
@@ -48,6 +49,8 @@ export async function buildApp(opts: {
   pickLookup?: PickLookup;
   /** Only true where Railway's proxy sets X-Real-IP. */
   behindRailway?: boolean;
+  /** The public half of the push keys. Without it alerts are off. */
+  pushPublicKey?: string | null;
   /** For balls bowled by POST /simulate. */
   onBallSent?: OnBallSent;
 }) {
@@ -72,6 +75,7 @@ export async function buildApp(opts: {
     pick: opts.pickLookup,
     behindRailway: opts.behindRailway,
   });
+  registerPushRoutes(app, { db: opts.chatDb ?? opts.db, publicKey: opts.pushPublicKey ?? null });
   await registerWs(app, opts.hub);
 
   // Proves role enforcement server-side; the real admin-only surface is
