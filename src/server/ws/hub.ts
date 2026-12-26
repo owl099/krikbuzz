@@ -1,5 +1,6 @@
 import type { WebSocket } from 'ws';
 import type { BallMessage, CommentaryMessage } from '../../shared/types.js';
+import type { InningsSummary } from '../../shared/summary.js';
 import type { ChatDeleted, ChatMessage } from '../../shared/chat.js';
 import type { LeaderboardEntry } from '../matches/leaderboard.js';
 
@@ -19,6 +20,9 @@ export const SLOW_MS = 200;
 
 /** A client with this much still unsent misses chat, so its balls aren't stuck behind it. */
 const CHAT_BACKLOG_BYTES = 64 * 1024;
+
+/** The page asks every 3s while its WebSocket is down. */
+const POLLING_MS = 10_000;
 
 export interface SendTimes {
   clients: number;
@@ -47,6 +51,7 @@ export interface LeaderboardMessage {
  */
 export class WsHub {
   private subscribersByMatch = new Map<string, Set<Subscriber>>();
+  private lastPoll = new Map<string, number>();
 
   constructor(
     private fetchSince: FetchSince,
@@ -184,6 +189,15 @@ export class WsHub {
 
   /** Even a client far behind gets this one: it's tiny, and the message must go. */
   broadcastChatDeleted(matchId: string, message: ChatDeleted): void {
+    this.sendToAll(matchId, message);
+  }
+
+  /** Outside the ball queues, and to everyone: it's small, and there is only one per innings. */
+  broadcastSummary(matchId: string, message: InningsSummary): void {
+    this.sendToAll(matchId, message);
+  }
+
+  private sendToAll(matchId: string, message: ChatDeleted | InningsSummary): void {
     const data = JSON.stringify(message);
     for (const { socket } of this.subscribersByMatch.get(matchId) ?? []) {
       if (socket.readyState === socket.OPEN) socket.send(data);
@@ -192,6 +206,16 @@ export class WsHub {
 
   subscriberCount(matchId: string): number {
     return this.subscribersByMatch.get(matchId)?.size ?? 0;
+  }
+
+  /** Someone asked for the balls over plain HTTP, as pages do when WebSockets are blocked. */
+  notePoll(matchId: string): void {
+    this.lastPoll.set(matchId, Date.now());
+  }
+
+  /** Anyone there, with a WebSocket or without. */
+  isWatched(matchId: string): boolean {
+    return this.subscriberCount(matchId) > 0 || Date.now() - (this.lastPoll.get(matchId) ?? -Infinity) < POLLING_MS;
   }
 
   /** Hands the ball to the socket right away; the promise resolves once it's written out (or the socket has died). */

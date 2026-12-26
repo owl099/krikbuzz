@@ -76,6 +76,17 @@ describe('checking a fresh line', () => {
   ] as [string, FreshFacts, string][])('refuses "%s"', (line, facts, why) => expect(problemWithFresh(line, facts, score(facts))).toContain(why));
 });
 
+// Real answers from Gemini after the list of safe words came in, 2026-12-26.
+describe('checking later real lines', () => {
+  const lbw: FreshFacts = { outcome: 'lbw', bowler: 'H. Rao', batter: 'J. Paul', extras: [] };
+  it('takes "batter", which is always true', () => expect(problemWithFresh('Out! H. Rao traps J. Paul lbw, and down goes the batter!', lbw, none)).toBeNull());
+  it.each([
+    ['Out! H. Rao claims J. Paul lbw, and the decision stays!', none, 'review'],
+    ['J. Paul is out, lbw to H. Rao after 41 runs off 27 balls. Good delivery!', batter, 'name'],
+    ['Got him! H. Rao gets the lbw, and J. Paul must depart!', none, "isn't in our data"],
+  ] as [string, Extra, string][])('refuses "%s"', (line, extra, why) => expect(problemWithFresh(line, lbw, extra)).toContain(why));
+});
+
 // Real answers from AI models to 20 simulated balls, 2026-12-26.
 describe('checking lines AI models really wrote', () => {
   const facts = (outcome: FreshFacts['outcome'], batter: string, bowler: string): FreshFacts => ({ outcome, batter, bowler, extras: [] });

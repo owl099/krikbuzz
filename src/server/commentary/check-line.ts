@@ -41,20 +41,20 @@ export function problemWithLine(line: string, outcome: Outcome): string | null {
   // A wide or no-ball is an extra: it goes to the total, not to the batter.
   if (single && outcome !== 'one' && /\{batter\} (gets|gains|takes|collects|receives|picks up|scores|is awarded)|runs? (goes )?(to|for) \{batter\}/.test(line)) return 'gives the batter an extra';
 
-  if (FLIGHT.test(line) && !(outcome === 'stumped' && /out of the ground/.test(line))) return 'says how the ball travelled';
-  if (SEEN_ONLY.test(line)) return 'says something only a person watching could know';
+  const text = line.replace(/\boff (the bowling of )?\{bowler\}/g, '_').replace(/\{\w+\}/g, '_');
+  return problemWithWords(outcome === 'stumped' ? text.replace('out of the ground', '_') : text, new Set(ALLOWED[outcome]));
+}
 
-  const words = line
-    .replace(/\boff (the bowling of )?\{bowler\}/g, '_')
-    .replace(/\{\w+\}/g, '_')
-    .toLowerCase().replace(/[’]/g, "'").match(/[a-z']+/g) ?? [];
-  const allowed = ALLOWED[outcome] ?? [];
-  for (const word of words) {
+/** The part every line shares, commentary or innings summary. In `text` the names and numbers we gave are already "_"; `allowed` are words true here though not elsewhere. */
+export function problemWithWords(text: string, allowed: ReadonlySet<string>): string | null {
+  if (FLIGHT.test(text)) return 'says how the ball travelled';
+  if (SEEN_ONLY.test(text)) return 'says something only a person watching could know';
+  for (const word of text.toLowerCase().replace(/[’]/g, "'").match(/[a-z']+/g) ?? []) {
     const bare = word.replace(/'s$/, '');
-    if ((UNKNOWABLE.has(word) || UNKNOWABLE.has(bare)) && !allowed.includes(bare)) return `"${bare}" isn't in our data`;
+    if ((UNKNOWABLE.has(word) || UNKNOWABLE.has(bare)) && !allowed.has(bare)) return `"${bare}" isn't in our data`;
   }
   // A capital in mid-sentence would be a name we didn't supply.
-  if (/[a-z_,;:] [A-Z][a-z]/.test(rest)) return 'a name we did not give';
+  if (/[a-z_,;:] [A-Z][a-z]/.test(text)) return 'a name we did not give';
   return null;
 }
 

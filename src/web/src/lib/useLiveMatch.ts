@@ -5,6 +5,7 @@ import { computeChaseStatus, computeScorecard } from '../../../shared/scorecard.
 import { computeOpenOver, type OpenOver } from '../../../shared/predictions.js';
 import { deriveBatters, deriveBowlerFigures } from '../../../shared/liveDisplay.js';
 import type { BallMessage, CommentaryMessage } from '../../../shared/types.js';
+import type { InningsSummary } from '../../../shared/summary.js';
 import type { ChatDeleted, ChatMessage } from '../../../shared/chat.js';
 import { apiFetch } from './api.js';
 
@@ -50,6 +51,7 @@ interface LiveMatchState {
   teamAName: string | null;
   teamBName: string | null;
   leaderboardEntries: LeaderboardEntry[] | null;
+  sentSummary: InningsSummary | null;
 }
 
 export interface LiveMatchView {
@@ -75,6 +77,8 @@ export interface LiveMatchView {
   allRoundBalls: BallMessage[];
   /** The latest top-50 broadcast over the WS; null until one arrives. A new array for every broadcast. */
   leaderboardEntries: LeaderboardEntry[] | null;
+  /** The latest innings summary sent over the WS; see useInningsSummary. */
+  sentSummary: InningsSummary | null;
 }
 
 function wsUrl(matchId: string, since: number): string {
@@ -97,6 +101,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
     teamAName: null,
     teamBName: null,
     leaderboardEntries: null,
+    sentSummary: null,
   });
 
   const lastSeqRef = useRef<number>(0);
@@ -229,6 +234,11 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
           onChatRef.current?.(msg as unknown as ChatMessage | ChatDeleted);
           return;
         }
+        if (msg.type === 'innings_summary') {
+          const sentSummary = msg as unknown as InningsSummary;
+          setState((s) => ({ ...s, sentSummary }));
+          return;
+        }
         if (msg.type === 'commentary') {
           const { seq, text } = msg as unknown as CommentaryMessage;
           setState((s) => ({ ...s, roundBalls: s.roundBalls.map((b) => (b.seq === seq ? { ...b, commentary: text } : b)) }));
@@ -335,6 +345,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
         currentInningsBalls: [],
         allRoundBalls: [],
         leaderboardEntries: state.leaderboardEntries,
+      sentSummary: state.sentSummary,
       };
     }
 
@@ -405,6 +416,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
       currentInningsBalls,
       allRoundBalls: state.roundBalls,
       leaderboardEntries: state.leaderboardEntries,
+      sentSummary: state.sentSummary,
     };
   }, [state]);
 }

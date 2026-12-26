@@ -12,6 +12,8 @@ import { requireJwtSecret } from './env.js';
 import { gracefulShutdown } from './shutdown.js';
 import { moderatorFromEnv } from './chat/moderation.js';
 import { freshLinesFromEnv } from './commentary/fresh.js';
+import { summariesFromEnv } from './summary/summary.js';
+import type { OnBallSent } from './simulator/bowl.js';
 import { seedAdmin } from './db/seed.js';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -57,7 +59,11 @@ const demoConfig = {
 };
 const matchConfigs = new Map([[DEMO_MATCH_CONFIG.matchId, demoConfig]]);
 
-const onBallSent = freshLinesFromEnv(process.env, { db: chatDb, hub });
+const freshLine = freshLinesFromEnv(process.env, { db: chatDb, hub });
+const summarise = summariesFromEnv(process.env, { db: chatDb, hub });
+const onBallSent: OnBallSent = async (sent) => {
+  await Promise.all([freshLine?.(sent), summarise(sent)]);
+};
 
 const app = await buildApp({
   db,

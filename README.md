@@ -57,6 +57,22 @@ that isn't on our list of safe ones, or takes over 5 seconds; then the ready-mad
 line stays. Requests are limited to 25 an hour and 200 a day, and spread out so
 one forgotten open tab can't use up the day.
 
+## Innings summary
+
+When an innings ends, a summary with three highlights appears on Live and stays
+until the next one: the top scorer, the best bowling, and whichever stands out
+most from the last three overs, the biggest over, the best partnership and a
+spell of quick wickets. Our code picks them and works out every number. Gemini
+only words the three sentences, in one request, and each must pass the same
+kind of checks as the commentary; one that's refused, late or missing is
+replaced by a ready-made sentence. The page says which it was.
+
+It starts after the last ball has been sent, so it never delays one. It is saved
+once per innings, then sent to everyone; pages also load it on opening, after a
+reconnect, and every few seconds while WebSockets are blocked. Gemini is asked
+only while someone is watching, up to 150 times a day, counted separately from
+the commentary lines. Summaries go when their round's balls are archived.
+
 We also tried Google's Gemma 4 for a fresh line on every ball (26 December 2026,
 the same 20 simulated balls, free tier) and decided against it:
 

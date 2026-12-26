@@ -58,7 +58,7 @@ export async function buildApp(opts: {
   app.get('/api/health', async () => ({ status: 'ok', region: deploymentRegion() }));
 
   registerAuthRoutes(app, opts.db);
-  registerMatchesRoutes(app, opts.db);
+  registerMatchesRoutes(app, opts.db, opts.hub);
   registerPredictionsRoutes(app, {
     db: opts.db,
     hub: opts.hub,

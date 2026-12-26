@@ -1,6 +1,6 @@
 import { and, asc, eq, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { balls, ballsArchive, matches, predictions } from '../db/schema.js';
+import { balls, ballsArchive, inningsSummaries, matches, predictions } from '../db/schema.js';
 import type { BallRow } from '../../shared/types.js';
 import { toBallMessage } from '../../shared/types.js';
 import type { WsHub } from '../ws/hub.js';
@@ -19,6 +19,9 @@ export interface SentBall {
   matchId: string;
   ball: BallRow;
   battingTeam: string;
+  bowlingTeam: string;
+  /** True for the last ball of an innings. */
+  inningsEnded: boolean;
   /** This innings up to and including the ball. */
   inningsBalls: BallRow[];
   /** Null in the first innings. */
@@ -99,7 +102,7 @@ export async function bowlNextBall(opts: {
     }
 
     const inningsBalls = [...roundBalls.filter((b) => b.innings === state.innings), inserted!] as BallRow[];
-    return { inserted, inningsBalls, battingTeam: state.battingTeam.name, target: state.target, overEnded, roundStarted: nextState.round > roundBefore ? nextState.round : null };
+    return { inserted, inningsBalls, battingTeam: state.battingTeam.name, bowlingTeam: state.bowlingTeam.name, inningsEnded: nextState.innings !== state.innings || nextState.round !== state.round, target: state.target, overEnded, roundStarted: nextState.round > roundBefore ? nextState.round : null };
   });
 
   // Save first, then send: the transaction above already committed by now.
@@ -120,7 +123,7 @@ export async function bowlNextBall(opts: {
         archive: archiveRanDuring(matchId, startedAt),
       }),
     );
-    void opts.onBallSent?.({ matchId, ball: result.inserted, battingTeam: result.battingTeam, inningsBalls: result.inningsBalls, target: result.target, oversLimit: config.oversLimit });
+    void opts.onBallSent?.({ matchId, ball: result.inserted, battingTeam: result.battingTeam, bowlingTeam: result.bowlingTeam, inningsEnded: result.inningsEnded, inningsBalls: result.inningsBalls, target: result.target, oversLimit: config.oversLimit });
   }
   if (result.overEnded) {
     const { entries } = await getLeaderboard(db, matchId, { limit: LEADERBOARD_BROADCAST_LIMIT });
@@ -137,7 +140,8 @@ export async function bowlNextBall(opts: {
 
 /**
  * Keeps only the latest `KEEP_ROUNDS` rounds of a match in `balls`, moving
- * anything older into `balls_archive`. Never touches the current round.
+ * anything older into `balls_archive`, and deletes those rounds' innings
+ * summaries. Never touches the current round.
  * `seq` is unaffected: it's always MAX(seq) over whatever remains in
  * `balls`, and archiving only ever removes the oldest (lowest-seq) rows, so
  * the running max never changes. Replay for a `since` older than anything
@@ -149,6 +153,7 @@ async function archiveOldRounds(db: Db, matchId: string, newRound: number): Prom
   if (keepFromRound <= 0) return;
 
   await db.transaction(async (tx) => {
+    await tx.delete(inningsSummaries).where(and(eq(inningsSummaries.matchId, matchId), lt(inningsSummaries.round, keepFromRound)));
     const toArchive = await tx
       .select()
       .from(balls)

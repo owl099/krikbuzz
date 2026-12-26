@@ -6,6 +6,7 @@ import { LivePage } from './pages/LivePage.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { PredictPage } from './pages/PredictPage.js';
 import { ScorecardPage } from './pages/ScorecardPage.js';
+import { SummaryPage } from './pages/SummaryPage.js';
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
           <Route path="/card" element={<ScorecardPage />} />
           <Route path="/predict" element={<PredictPage />} />
           <Route path="/chat" element={<ChatPage />} />
+          <Route path="/summary" element={<SummaryPage />} />
           <Route path="/ask" element={<AskPage />} />
         </Routes>
       </BrowserRouter>

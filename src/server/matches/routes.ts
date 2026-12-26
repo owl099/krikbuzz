@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { balls, matches } from '../db/schema.js';
+import { balls, inningsSummaries, matches } from '../db/schema.js';
+import type { WsHub } from '../ws/hub.js';
 import { toBallMessage } from '../../shared/types.js';
 import { computeOpenOver } from '../../shared/predictions.js';
 import { computeRequiredRunRate, computeScorecard } from '../../shared/scorecard.js';
@@ -10,7 +11,7 @@ interface BallsQuery {
   since?: string;
 }
 
-export function registerMatchesRoutes(app: FastifyInstance, db: Db) {
+export function registerMatchesRoutes(app: FastifyInstance, db: Db, hub: WsHub) {
   app.get('/api/matches', async () => {
     const rows = await db.select().from(matches);
     const withScoreAndOpenOver = await Promise.all(
@@ -72,6 +73,8 @@ export function registerMatchesRoutes(app: FastifyInstance, db: Db) {
         return reply.code(404).send({ error: 'Match not found' });
       }
 
+      hub.notePoll(id);
+
       const parsedSince = request.query.since ? Number(request.query.since) : 0;
       const since = Number.isFinite(parsedSince) ? parsedSince : 0;
       const rows = await db
@@ -83,4 +86,12 @@ export function registerMatchesRoutes(app: FastifyInstance, db: Db) {
       return { balls: rows.map(toBallMessage) };
     },
   );
+
+  /** The last innings to finish, for screens that open or reconnect after it was sent. */
+  app.get<{ Params: { id: string } }>('/api/matches/:id/summary', async (request, reply) => {
+    const { id } = request.params;
+    const [row] = await db.select({ summary: inningsSummaries.summary }).from(inningsSummaries).where(eq(inningsSummaries.matchId, id)).orderBy(desc(inningsSummaries.seq)).limit(1);
+    if (!row && !(await db.query.matches.findFirst({ where: eq(matches.id, id) }))) return reply.code(404).send({ error: 'Match not found' });
+    return { summary: row?.summary ?? null };
+  });
 }

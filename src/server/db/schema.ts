@@ -2,12 +2,14 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { InningsSummary } from '../../shared/summary.js';
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -118,14 +120,32 @@ export const predictions = pgTable(
   }),
 );
 
-// One row per request to Gemini for a fresh commentary line: what the hourly
-// and daily limits count. Rows go after a week.
+// One per finished innings, deleted when the round's balls are archived.
+export const inningsSummaries = pgTable(
+  'innings_summaries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    matchId: text('match_id').notNull().references(() => matches.id),
+    round: integer('round').notNull(),
+    innings: integer('innings').notNull(),
+    seq: integer('seq').notNull(),
+    summary: jsonb('summary').$type<InningsSummary>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    oncePerInnings: uniqueIndex('innings_summaries_once').on(table.matchId, table.round, table.innings),
+  }),
+);
+
+// One row per request to Gemini: what the limits count, separately for each
+// purpose. Rows go after a week.
 export const geminiRequests = pgTable(
   'gemini_requests',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     matchId: text('match_id').notNull(),
     seq: integer('seq').notNull(),
+    purpose: text('purpose').$type<'line' | 'summary'>().notNull().default('line'),
     askedAt: timestamp('asked_at', { withTimezone: true }).notNull().defaultNow(),
     outcome: text('outcome'), // 'used' | 'refused: why' | 'too slow' | 'failed: why'
     line: text('line'),

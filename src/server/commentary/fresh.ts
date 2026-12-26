@@ -121,17 +121,24 @@ End with . or !`;
  * It's also spread out, so a forgotten open tab can't use everything up before
  * someone else arrives: the hour's requests keep a few minutes apart, and the
  * day's are released evenly until midnight, on top of one hour's worth to
- * start with. What isn't used stays available.
+ * start with. What isn't used stays available. Without `hourly` only the day
+ * counts, with no spreading.
  */
-export function mayAsk(u: { today: number; lastHour: number; minutesSinceLast: number | null; dayGone: number; daily: number; hourly: number }): boolean {
-  if (u.today >= u.daily || u.lastHour >= u.hourly) return false;
+export function mayAsk(u: { today: number; lastHour: number; minutesSinceLast: number | null; dayGone: number; daily: number; hourly?: number }): boolean {
+  if (u.today >= u.daily) return false;
+  if (u.hourly === undefined) return true;
+  if (u.lastHour >= u.hourly) return false;
   if (u.minutesSinceLast !== null && u.minutesSinceLast < 60 / u.hourly) return false;
   const upFront = Math.min(u.hourly, u.daily);
   return u.today < upFront + (u.daily - upFront) * u.dayGone;
 }
 
-/** Takes one request from the allowance, or returns null. Counted in the database, so restarts and a second server don't reset it. */
-export async function takeRequest(db: Db, ball: { matchId: string; seq: number }, limits: { daily: number; hourly: number }, now = new Date()): Promise<string | null> {
+/**
+ * Takes one request from the allowance, or returns null. Counted in the
+ * database, so restarts and a second server don't reset it. Each `purpose` has
+ * its own count, so neither can use up the other's.
+ */
+export async function takeRequest(db: Db, ball: { matchId: string; seq: number; purpose?: 'line' | 'summary' }, limits: { daily: number; hourly?: number }, now = new Date()): Promise<string | null> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('gemini_requests'))`);
     const at = sql`${now.toISOString()}::timestamptz`;
@@ -143,9 +150,9 @@ export async function takeRequest(db: Db, ball: { matchId: string; seq: number }
         count(*) filter (where asked_at > ${at} - interval '1 hour')::int as last_hour,
         (extract(epoch from ${at} - max(asked_at)) / 60)::float8 as since_last,
         (extract(epoch from ${at} - ${start}) / extract(epoch from ${end} - ${start}))::float8 as day_gone
-      from gemini_requests where asked_at > ${at} - interval '26 hours'
+      from gemini_requests where asked_at > ${at} - interval '26 hours' and purpose = ${ball.purpose ?? 'line'}
     `);
-    if (!mayAsk({ today: use!.today, lastHour: use!.last_hour, minutesSinceLast: use!.since_last, dayGone: use!.day_gone, ...limits })) return null;
+    if (!mayAsk({ today: use!.today, lastHour: use!.last_hour, minutesSinceLast: use!.since_last, dayGone: use!.day_gone, daily: limits.daily, hourly: limits.hourly })) return null;
     await tx.delete(geminiRequests).where(lt(geminiRequests.askedAt, new Date(now.getTime() - KEEP_DAYS * 86_400_000)));
     const [row] = await tx.insert(geminiRequests).values({ ...ball, askedAt: now }).returning({ id: geminiRequests.id });
     return row!.id;
@@ -214,7 +221,7 @@ export function createFreshLines(opts: {
   };
 }
 
-function limitFrom(value: string | undefined, fallback: number): number {
+export function limitFrom(value: string | undefined, fallback: number): number {
   const n = Number(value?.trim() || fallback);
   return Number.isInteger(n) && n >= 0 ? n : fallback;
 }

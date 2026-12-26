@@ -36,6 +36,13 @@
       "when": 1798289130274,
       "tag": "0004_match_roster",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798293914428,
+      "tag": "0005_innings_summaries",
+      "breakpoints": true
     }
   ]
 }

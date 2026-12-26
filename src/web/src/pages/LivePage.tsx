@@ -1,4 +1,5 @@
 import { useLiveMatch } from '../lib/useLiveMatch.js';
+import { useInningsSummary } from '../lib/useInningsSummary.js';
 import { useMyPicks } from '../lib/useMyPicks.js';
 import { pluralize } from '../lib/format.js';
 import { HeaderPill } from '../components/HeaderPill.js';
@@ -6,6 +7,7 @@ import { BottomNav } from '../components/BottomNav.js';
 import { BallChip } from '../components/BallChip.js';
 import { BallLog } from '../components/BallLog.js';
 import { PredictWidget } from '../components/PredictWidget.js';
+import { SummaryCard } from '../components/SummaryCard.js';
 import { LoadingState, ErrorState, EmptyMatchState } from '../components/states.js';
 
 const MATCH_ID = 'demo';
@@ -19,6 +21,7 @@ function connectionLabel(connection: string): string {
 export function LivePage() {
   const live = useLiveMatch(MATCH_ID);
   const myPicks = useMyPicks(MATCH_ID, live);
+  const { summary } = useInningsSummary(MATCH_ID, live);
 
   if (live.status === 'loading') {
     return (
@@ -106,6 +109,8 @@ export function LivePage() {
           )}
         </div>
       </header>
+
+      {summary && <SummaryCard summary={summary} />}
 
       {!live.hasAnyBallThisRound ? (
         <EmptyMatchState teamA={live.battingTeamName ?? ''} teamB={live.bowlingTeamName ?? ''} />

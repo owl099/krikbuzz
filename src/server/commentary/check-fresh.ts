@@ -50,6 +50,7 @@ const VOCABULARY = new Set([
   be been being is are was were am do did done have having had will would can could must may
   get gets getting got gone go goes going give gives giving gave take takes taking took make makes making made put puts bring brings bringing brought add adds adding hit hits hitting strike strikes struck
   move moves moving moved reach reaches reaching march marches marching tick ticks ticking climb climbs climbing trim trims trimming cut cuts cutting help helps helped stay stays staying remain remains remaining sit sits sitting stand stands standing rise rises slip slips slipping fall falls fell slide slides drop drops dropping
+  batter batters
   leave leaves leaving left depart departs departed departing walk walks walking exit exits farewell goodbye bye end ends ended ending finish finished over final finally say says said word
   out dismissed dismisses dismissal removes removed claims claimed claiming scalp strikes trapped castled timber stumped caught bowled lbw run wicket wickets figures return returns
   task sum equation drama trouble blow story chapter show duel battle contest job done question answer answers reply round win wins won winning lose loses lost
@@ -107,6 +108,7 @@ export function problemWithFresh(line: string, facts: FreshFacts, extra: Extra):
   for (const [, opener] of template.matchAll(/(?:^|[.!?:]\s*)([A-Z][A-Za-z]*)/g)) {
     if (!OPENERS.has(opener!.toLowerCase())) return `"${opener}" could be a name we did not give`;
   }
+  if (/\b(decision|verdict) (stay|stand|remain|hold)/i.test(template)) return 'suggests a review, which we know nothing about';
   if (isWicket && extra.kind === 'batter' && /\b(reach|mov|climb|march)/i.test(template)) return 'gives a run to the batter who is out';
   // Fair here, though not in a ready-made line: a side or player reaching a number we sent, a bowler striking, a chase we mentioned.
   let rest = template
