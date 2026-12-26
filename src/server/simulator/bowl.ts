@@ -9,6 +9,7 @@ import { getLeaderboard } from '../matches/leaderboard.js';
 import { decideOutcome, type MatchConfig, type MatchSimState, type OverEnded } from '../../shared/reducer.js';
 import { applyDelivery } from '../../shared/reducer.js';
 import { rebuildRoundState } from '../../shared/rebuild.js';
+import { commentaryFor } from '../commentary/commentary.js';
 import { archiveRanDuring, logIfSlow, trackArchive } from './slow-ball.js';
 
 const LEADERBOARD_BROADCAST_LIMIT = 50;
@@ -72,7 +73,7 @@ export async function bowlNextBall(opts: {
     const delivery = decideOutcome();
     const { state: nextState, ball, overEnded } = applyDelivery(state, delivery);
 
-    const [inserted] = await tx.insert(balls).values({ matchId, ...ball }).returning();
+    const [inserted] = await tx.insert(balls).values({ matchId, ...ball, commentary: commentaryFor(ball, roundBalls) }).returning();
 
     await tx
       .update(matches)

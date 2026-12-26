@@ -1,6 +1,6 @@
 import type { BallMessage } from '../../../shared/types.js';
 import { ballNumber } from '../../../shared/ballNumber.js';
-import { describeBall } from '../lib/describeBall.js';
+import { describeBall } from '../../../shared/describeBall.js';
 import { BallChip } from './BallChip.js';
 
 export function BallLog({ balls }: { balls: BallMessage[] }) {

@@ -30,6 +30,13 @@ npm run dev          # starts the API + WS + demo-match simulator on :3000
 should all respond once `npm run dev` is up; the demo match ticks a new ball
 every 2.5s forever.
 
+## Commentary
+
+The commentary lines were written by AI in advance, checked, and are filled in
+from each ball's own data (who bowled, who faced, who is out, the runs). A ball
+is sent with its line at once: no AI is asked. The check refuses anything the
+data doesn't hold, such as the shot, the fielder or the crowd.
+
 ## Testing
 
 ```bash

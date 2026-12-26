@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeBall } from './describeBall.js';
+import { describeBall } from '../src/shared/describeBall.js';
 
 function ball(overrides: Partial<Parameters<typeof describeBall>[0]>) {
   return {
@@ -9,6 +9,7 @@ function ball(overrides: Partial<Parameters<typeof describeBall>[0]>) {
     isLegal: true,
     extraType: null,
     batterRuns: 0,
+    extraRuns: 0,
     wicketType: null,
     dismissedPlayer: null,
     ...overrides,
@@ -16,6 +17,11 @@ function ball(overrides: Partial<Parameters<typeof describeBall>[0]>) {
 }
 
 describe('describeBall', () => {
+  it("uses the ball's own commentary when it has some", () => {
+    expect(describeBall(ball({ commentary: 'Nothing doing for Kurup.' }))).toBe('Nothing doing for Kurup.');
+    expect(describeBall(ball({ commentary: null }))).toBe('Solanki to Kurup, no run.');
+  });
+
   it('describes a dot ball', () => {
     expect(describeBall(ball({}))).toBe('Solanki to Kurup, no run.');
   });
