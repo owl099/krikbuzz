@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
 import { WebSocket as WsClient } from 'ws';
 import type { FastifyInstance } from 'fastify';
 import { WsHub } from '../src/server/ws/hub.js';
@@ -91,6 +91,30 @@ describe('WS /ws?since=: rejected at the connection boundary over a real server'
 
   it('rejects a negative since', async () => {
     await expectRejected('-5');
+  });
+
+  it('a failed first replay closes that socket and leaves the server running', async () => {
+    const failing = new WsHub(
+      async () => {
+        throw new Error('db unreachable');
+      },
+      async () => 0,
+    );
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failingApp = await buildApp({ db, hub: failing, jwtSecret: 'test-secret' });
+    try {
+      await failingApp.listen({ port: 0, host: '127.0.0.1' });
+      const { port } = failingApp.server.address() as { port: number };
+      const client = new WsClient(`ws://127.0.0.1:${port}/ws?matchId=since-reject-match&since=0`);
+      expect(await new Promise((resolve) => client.on('close', resolve))).toBe(1011);
+      // An unhandled rejection here would fail the run (and, live, end the process).
+      const health = await fetch(`http://127.0.0.1:${port}/api/health`);
+      expect(health.status).toBe(200);
+      expect(logged).toHaveBeenCalledOnce();
+    } finally {
+      logged.mockRestore();
+      await failingApp.close();
+    }
   });
 
   it('rejects a non-number since', async () => {

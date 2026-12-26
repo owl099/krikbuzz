@@ -82,8 +82,9 @@ export async function bowlNextBall(opts: {
   });
 
   // Save first, then send: the transaction above already committed by now.
+  const savedAt = performance.now();
   if (result.inserted) {
-    hub.broadcast(matchId, toBallMessage(result.inserted as unknown as BallRow));
+    void hub.broadcast(matchId, toBallMessage(result.inserted as unknown as BallRow), savedAt);
   }
   if (result.overEnded) {
     const { entries } = await getLeaderboard(db, matchId, { limit: LEADERBOARD_BROADCAST_LIMIT });

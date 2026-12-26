@@ -13,6 +13,9 @@ interface Subscriber {
 export type FetchSince = (matchId: string, since: number) => Promise<BallMessage[]>;
 export type FetchMaxSeq = (matchId: string) => Promise<number>;
 
+/** A ball taking longer than this from saved to sent gets logged. */
+export const SLOW_SEND_MS = 200;
+
 export interface LeaderboardMessage {
   type: 'leaderboard';
   entries: LeaderboardEntry[];
@@ -90,24 +93,59 @@ export class WsHub {
     }
   }
 
-  broadcast(matchId: string, message: BallMessage) {
+  /**
+   * Sends one saved ball to everyone. The returned promise is only for
+   * timing -- it settles once every client's send has been written out, and
+   * nothing that bowls should wait for it. Pass `savedAt` (performance.now()
+   * right after the commit) to have a slow one logged.
+   */
+  async broadcast(matchId: string, message: BallMessage, savedAt?: number): Promise<void> {
     const subs = this.subscribersByMatch.get(matchId);
     if (!subs) return;
-    for (const sub of subs) {
-      this.enqueue(sub, async () => {
+    const start = savedAt ?? performance.now();
+    const times = await Promise.all(
+      [...subs].map(async (sub) => {
+        await this.sendBall(matchId, sub, message);
+        return performance.now() - start;
+      }),
+    );
+    if (savedAt === undefined || times.length === 0) return;
+
+    const slowest = Math.max(...times);
+    if (slowest > SLOW_SEND_MS) {
+      const slowClients = times.filter((ms) => ms > SLOW_SEND_MS).length;
+      // How many were slow tells a stalled server (nearly all) from a client
+      // that isn't reading (one or two).
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[slow-send] match ${matchId} seq ${message.seq}: ${Math.round(slowest)}ms from saved to sent, ${slowClients} of ${times.length} clients over ${SLOW_SEND_MS}ms`,
+      );
+    }
+  }
+
+  /** Resolves once the ball has been written out to this client (or there was nothing to send). Never rejects. */
+  private async sendBall(matchId: string, sub: Subscriber, message: BallMessage): Promise<void> {
+    // The write is awaited outside the subscriber's queue, so a client that
+    // reads slowly doesn't hold back its own next message.
+    let written: Promise<void> | undefined;
+    try {
+      await this.enqueue(sub, async () => {
         if (message.seq <= sub.lastSentSeq) return; // already sent, or stale
 
         if (sub.lastSentSeq < message.seq - 1) {
           // Gap: back-fill from the DB. This also covers `message` itself,
           // since it's already saved by the time it's broadcast.
           const rows = await this.fetchSince(matchId, sub.lastSentSeq);
-          for (const row of rows) this.deliverOne(sub, row);
+          for (const row of rows) written = this.deliverOne(sub, row);
           return;
         }
 
-        this.deliverOne(sub, message);
+        written = this.deliverOne(sub, message);
       });
+    } catch {
+      return; // the back-fill failed; the next ball's gap check retries it
     }
+    await written;
   }
 
   broadcastLeaderboard(matchId: string, entries: LeaderboardEntry[]) {
@@ -127,12 +165,12 @@ export class WsHub {
     return this.subscribersByMatch.get(matchId)?.size ?? 0;
   }
 
-  private deliverOne(sub: Subscriber, message: BallMessage) {
-    if (message.seq <= sub.lastSentSeq) return; // ignore anything already sent
-    if (sub.socket.readyState === sub.socket.OPEN) {
-      sub.socket.send(JSON.stringify(message));
-    }
+  /** Hands the ball to the socket right away; the promise resolves once it's written out (or the socket has died). */
+  private deliverOne(sub: Subscriber, message: BallMessage): Promise<void> {
+    if (message.seq <= sub.lastSentSeq) return Promise.resolve(); // ignore anything already sent
     sub.lastSentSeq = message.seq;
+    if (sub.socket.readyState !== sub.socket.OPEN) return Promise.resolve();
+    return new Promise((resolve) => sub.socket.send(JSON.stringify(message), () => resolve()));
   }
 
   /** Runs `task` after every previously enqueued task for this subscriber,

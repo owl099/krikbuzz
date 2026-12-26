@@ -28,6 +28,11 @@ export async function registerWs(app: FastifyInstance, hub: WsHub) {
       since = parsed;
     }
 
-    void hub.handleConnection(socket, matchId, since);
+    hub.handleConnection(socket, matchId, since).catch((err) => {
+      // The hub has already closed this socket. Without this handler, one
+      // failed replay (e.g. a database blip) would crash the whole process.
+      // eslint-disable-next-line no-console
+      console.error('[ws] first replay failed', err);
+    });
   });
 }

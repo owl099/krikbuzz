@@ -9,8 +9,13 @@ export class FakeSocket {
   closeCalls: { code?: number; reason?: string }[] = [];
   private handlers = new Map<string, Handler[]>();
 
-  send(data: string) {
+  /** How long until a send counts as written out, i.e. until its callback fires. */
+  writeDelayMs = 0;
+
+  send(data: string, onWritten?: () => void) {
     this.received.push(data);
+    if (this.writeDelayMs > 0) setTimeout(() => onWritten?.(), this.writeDelayMs);
+    else onWritten?.();
   }
 
   close(code?: number, reason?: string) {
