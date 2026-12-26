@@ -9,6 +9,7 @@ import { startSimulator } from './simulator/runner.js';
 import { DEMO_MATCH_CONFIG } from '../shared/roster.js';
 import { requireJwtSecret } from './env.js';
 import { gracefulShutdown } from './shutdown.js';
+import { moderatorFromEnv } from './chat/moderation.js';
 import { seedAdmin } from './db/seed.js';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -28,6 +29,7 @@ if (adminEmail && adminPassword) {
 }
 
 const { db } = createDb(databaseUrl);
+const { db: chatDb } = createDb(databaseUrl, 3);
 const hub = new WsHub(
   async (matchId, since) => {
     const rows = await db
@@ -53,7 +55,7 @@ const demoConfig = {
 };
 const matchConfigs = new Map([[DEMO_MATCH_CONFIG.matchId, demoConfig]]);
 
-const app = await buildApp({ db, hub, jwtSecret, matchConfigs });
+const app = await buildApp({ db, hub, jwtSecret, matchConfigs, chatDb, moderate: moderatorFromEnv(process.env) });
 
 const simulator = await startSimulator({
   databaseUrl,

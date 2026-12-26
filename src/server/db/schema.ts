@@ -1,5 +1,6 @@
 import {
   boolean,
+  index,
   integer,
   pgTable,
   text,
@@ -115,10 +116,16 @@ export const predictions = pgTable(
   }),
 );
 
-export const chat = pgTable('chat', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  matchId: text('match_id').notNull().references(() => matches.id),
-  userId: uuid('user_id').notNull().references(() => users.id),
-  text: text('text').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const chat = pgTable(
+  'chat',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    matchId: text('match_id').notNull().references(() => matches.id),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    text: text('text').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    latest: index('chat_match_created').on(table.matchId, table.createdAt),
+  }),
+);

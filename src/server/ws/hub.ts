@@ -1,5 +1,6 @@
 import type { WebSocket } from 'ws';
 import type { BallMessage } from '../../shared/types.js';
+import type { ChatMessage } from '../../shared/chat.js';
 import type { LeaderboardEntry } from '../matches/leaderboard.js';
 
 interface Subscriber {
@@ -15,6 +16,9 @@ export type FetchMaxSeq = (matchId: string) => Promise<number>;
 
 /** Over this counts as slow, for one client's send and for a whole ball. */
 export const SLOW_MS = 200;
+
+/** A client with this much still unsent misses chat, so its balls aren't stuck behind it. */
+const CHAT_BACKLOG_BYTES = 64 * 1024;
 
 export interface SendTimes {
   clients: number;
@@ -155,6 +159,17 @@ export class WsHub {
           sub.socket.send(JSON.stringify(message));
         }
       });
+    }
+  }
+
+  /**
+   * Chat goes straight to the sockets, outside the queues that keep balls in
+   * order, so it can never hold a ball back.
+   */
+  broadcastChat(matchId: string, message: ChatMessage): void {
+    const data = JSON.stringify(message);
+    for (const { socket } of this.subscribersByMatch.get(matchId) ?? []) {
+      if (socket.readyState === socket.OPEN && !(socket.bufferedAmount > CHAT_BACKLOG_BYTES)) socket.send(data);
     }
   }
 

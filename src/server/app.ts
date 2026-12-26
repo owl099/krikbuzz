@@ -4,6 +4,8 @@ import { authPlugin } from './auth/plugin.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerMatchesRoutes } from './matches/routes.js';
 import { registerPredictionsRoutes } from './matches/predictions-routes.js';
+import { registerChatRoutes } from './chat/routes.js';
+import { createModerator, type Moderator } from './chat/moderation.js';
 import { registerWs } from './ws/plugin.js';
 import { registerWebStatic } from './web-static.js';
 import type { WsHub } from './ws/hub.js';
@@ -35,6 +37,10 @@ export async function buildApp(opts: {
   hub: WsHub;
   jwtSecret: string;
   matchConfigs?: Map<string, MatchConfig>;
+  /** A separate, small pool, so busy chat can't use up the connections balls need. Defaults to `db`. */
+  chatDb?: Db;
+  /** Defaults to the word list alone. */
+  moderate?: Moderator;
 }) {
   const app = Fastify({ logger: false });
 
@@ -49,6 +55,7 @@ export async function buildApp(opts: {
     hub: opts.hub,
     matchConfigs: opts.matchConfigs ?? new Map(),
   });
+  registerChatRoutes(app, { db: opts.chatDb ?? opts.db, hub: opts.hub, moderate: opts.moderate ?? createModerator() });
   await registerWs(app, opts.hub);
 
   // Proves role enforcement server-side; the real admin-only surface is

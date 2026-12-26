@@ -15,6 +15,13 @@
       "when": 1798108866948,
       "tag": "0001_smooth_triathlon",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798280396968,
+      "tag": "0002_chat_latest",
+      "breakpoints": true
     }
   ]
 }

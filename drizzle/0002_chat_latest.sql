@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS "chat_match_created" ON "chat" USING btree ("match_id","created_at");
