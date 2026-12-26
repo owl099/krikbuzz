@@ -9,6 +9,7 @@ import { getLeaderboard } from '../matches/leaderboard.js';
 import { decideOutcome, type MatchConfig, type MatchSimState, type OverEnded } from '../../shared/reducer.js';
 import { applyDelivery } from '../../shared/reducer.js';
 import { rebuildRoundState } from '../../shared/rebuild.js';
+import { archiveRanDuring, logIfSlow, trackArchive } from './slow-ball.js';
 
 const LEADERBOARD_BROADCAST_LIMIT = 50;
 const KEEP_ROUNDS = 5;
@@ -40,9 +41,13 @@ export async function bowlNextBall(opts: {
 }): Promise<void> {
   const { db, hub, matchId, config } = opts;
 
+  const startedAt = performance.now();
+  let lockedAt = startedAt;
+
   const result = await db.transaction(async (tx) => {
     const [matchRow] = await tx.select().from(matches).where(eq(matches.id, matchId)).for('update');
     if (!matchRow) throw new MatchNotFoundError(matchId);
+    lockedAt = performance.now();
 
     if (opts.onLocked) await opts.onLocked();
 
@@ -84,7 +89,21 @@ export async function bowlNextBall(opts: {
   // Save first, then send: the transaction above already committed by now.
   const savedAt = performance.now();
   if (result.inserted) {
-    void hub.broadcast(matchId, toBallMessage(result.inserted as unknown as BallRow), savedAt);
+    const { seq, round } = result.inserted;
+    // Not awaited: the timing is only for the log.
+    void hub.broadcast(matchId, toBallMessage(result.inserted as unknown as BallRow), savedAt).then((send) =>
+      logIfSlow({
+        matchId,
+        seq,
+        round,
+        lockMs: lockedAt - startedAt,
+        saveMs: savedAt - lockedAt,
+        send,
+        overScored: result.overEnded !== null,
+        newRound: result.roundStarted !== null,
+        archive: archiveRanDuring(matchId, startedAt),
+      }),
+    );
   }
   if (result.overEnded) {
     const { entries } = await getLeaderboard(db, matchId, { limit: LEADERBOARD_BROADCAST_LIMIT });
@@ -95,7 +114,7 @@ export async function bowlNextBall(opts: {
   // ball: a new round starting is exactly when the previous rounds stop
   // changing and become safe to move out of the hot table.
   if (result.roundStarted !== null) {
-    await archiveOldRounds(db, matchId, result.roundStarted);
+    await trackArchive(matchId, archiveOldRounds(db, matchId, result.roundStarted));
   }
 }
 

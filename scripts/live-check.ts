@@ -75,8 +75,12 @@ interface Analysis {
   slowestDeliveryMs: number;
   medianDeliveryMs: number;
   p95DeliveryMs: number;
+  slowestBall: string;
   clockOffsetMs: number;
 }
+
+/** Same limit as the server's [slow-ball] log. */
+const SLOW_MS = 200;
 
 /** Nearest-rank percentile (p in [0,1]) over an already-sorted array. */
 function percentile(sorted: number[], p: number): number {
@@ -104,6 +108,8 @@ function analyze(results: ClientResult[]): Analysis {
   const repeated: string[] = [];
   const outOfOrder: string[] = [];
   const latencies: number[] = [];
+  const latenciesBySeq = new Map<number, number[]>();
+  let slowest: { seq: number; ts: string; ms: number } | null = null;
 
   for (const r of results) {
     const seenCount = new Map<number, number>();
@@ -119,6 +125,8 @@ function analyze(results: ClientResult[]): Analysis {
 
       const latency = receipt.receivedAt - Date.parse(receipt.ts) - clockOffsetMs;
       latencies.push(latency);
+      latenciesBySeq.set(receipt.seq, [...(latenciesBySeq.get(receipt.seq) ?? []), latency]);
+      if (!slowest || latency > slowest.ms) slowest = { seq: receipt.seq, ts: receipt.ts, ms: latency };
     }
 
     for (const [seq, count] of seenCount) {
@@ -142,7 +150,18 @@ function analyze(results: ClientResult[]): Analysis {
   const medianDeliveryMs = percentile(latencies, 0.5);
   const p95DeliveryMs = percentile(latencies, 0.95);
 
-  return { missing, repeated, outOfOrder, slowestDeliveryMs, medianDeliveryMs, p95DeliveryMs, clockOffsetMs };
+  // Nearly every client slow means the ball itself was late (server,
+  // database, or the whole connection); one or two means just those clients.
+  let slowestBall = 'none seen';
+  if (slowest) {
+    const forBall = latenciesBySeq.get(slowest.seq)!.sort((a, b) => a - b);
+    const hit = forBall.filter((ms) => ms > SLOW_MS).length;
+    slowestBall =
+      `seq ${slowest.seq} (bowled ${slowest.ts}), ${slowest.ms.toFixed(0)}ms at worst, ` +
+      `${percentile(forBall, 0.5).toFixed(0)}ms for its median client, ${hit} of ${results.length} clients over ${SLOW_MS}ms`;
+  }
+
+  return { missing, repeated, outOfOrder, slowestDeliveryMs, medianDeliveryMs, p95DeliveryMs, slowestBall, clockOffsetMs };
 }
 
 interface HealthInfo {
@@ -224,7 +243,7 @@ async function main() {
   const results = opened.map((o) => o.result);
 
   const connectionErrors = results.flatMap((r) => r.errors.map((e) => `client ${r.index}: ${e}`));
-  const { missing, repeated, outOfOrder, slowestDeliveryMs, medianDeliveryMs, p95DeliveryMs, clockOffsetMs } = analyze(results);
+  const { missing, repeated, outOfOrder, slowestDeliveryMs, medianDeliveryMs, p95DeliveryMs, slowestBall, clockOffsetMs } = analyze(results);
 
   const totalReceived = results.reduce((sum, r) => sum + r.receipts.length, 0);
   const lastSeqSeen = Math.max(0, ...results.flatMap((r) => r.receipts.map((b) => b.seq)));
@@ -234,6 +253,7 @@ async function main() {
   console.log(`total ball deliveries observed: ${totalReceived} (highest seq seen: ${lastSeqSeen})`);
   console.log(`assumed clock offset vs. server: ${clockOffsetMs.toFixed(1)}ms`);
   console.log(`delivery time (clock-skew adjusted): median ${medianDeliveryMs.toFixed(1)}ms, p95 ${p95DeliveryMs.toFixed(1)}ms, slowest ${slowestDeliveryMs.toFixed(1)}ms`);
+  console.log(`slowest ball: ${slowestBall}`);
   console.log(`connection errors: ${connectionErrors.length}`);
   connectionErrors.slice(0, 10).forEach((m) => console.log(`  ${m}`));
   console.log(`missing: ${missing.length}`);

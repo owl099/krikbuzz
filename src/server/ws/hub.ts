@@ -13,8 +13,14 @@ interface Subscriber {
 export type FetchSince = (matchId: string, since: number) => Promise<BallMessage[]>;
 export type FetchMaxSeq = (matchId: string) => Promise<number>;
 
-/** A ball taking longer than this from saved to sent gets logged. */
-export const SLOW_SEND_MS = 200;
+/** Over this counts as slow, for one client's send and for a whole ball. */
+export const SLOW_MS = 200;
+
+export interface SendTimes {
+  clients: number;
+  slowClients: number;
+  slowestMs: number;
+}
 
 export interface LeaderboardMessage {
   type: 'leaderboard';
@@ -96,31 +102,22 @@ export class WsHub {
   /**
    * Sends one saved ball to everyone. The returned promise is only for
    * timing -- it settles once every client's send has been written out, and
-   * nothing that bowls should wait for it. Pass `savedAt` (performance.now()
-   * right after the commit) to have a slow one logged.
+   * nothing that bowls should wait for it. Times count from `savedAt`
+   * (performance.now() right after the commit).
    */
-  async broadcast(matchId: string, message: BallMessage, savedAt?: number): Promise<void> {
-    const subs = this.subscribersByMatch.get(matchId);
-    if (!subs) return;
-    const start = savedAt ?? performance.now();
+  async broadcast(matchId: string, message: BallMessage, savedAt = performance.now()): Promise<SendTimes> {
+    const subs = this.subscribersByMatch.get(matchId) ?? new Set<Subscriber>();
     const times = await Promise.all(
       [...subs].map(async (sub) => {
         await this.sendBall(matchId, sub, message);
-        return performance.now() - start;
+        return performance.now() - savedAt;
       }),
     );
-    if (savedAt === undefined || times.length === 0) return;
-
-    const slowest = Math.max(...times);
-    if (slowest > SLOW_SEND_MS) {
-      const slowClients = times.filter((ms) => ms > SLOW_SEND_MS).length;
-      // How many were slow tells a stalled server (nearly all) from a client
-      // that isn't reading (one or two).
-      // eslint-disable-next-line no-console
-      console.warn(
-        `[slow-send] match ${matchId} seq ${message.seq}: ${Math.round(slowest)}ms from saved to sent, ${slowClients} of ${times.length} clients over ${SLOW_SEND_MS}ms`,
-      );
-    }
+    return {
+      clients: times.length,
+      slowClients: times.filter((ms) => ms > SLOW_MS).length,
+      slowestMs: Math.max(0, ...times),
+    };
   }
 
   /** Resolves once the ball has been written out to this client (or there was nothing to send). Never rejects. */
