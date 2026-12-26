@@ -4,7 +4,7 @@ const TIME_LIMIT_MS = 3_000;
 /** How long to leave a model alone after a failure Groq gave no wait time for. */
 const PAUSE_MS = 30_000;
 
-export const DEFAULT_CHAT_MODELS = 'openai/gpt-oss-20b,qwen/qwen3.8-27b';
+export const DEFAULT_CHAT_MODELS = 'qwen/qwen3.8-27b,openai/gpt-oss-20b';
 
 /**
  * For each text: is it abuse? Null when no model could say (all skipped,
