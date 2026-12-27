@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { DEMO_MATCH_CONFIG } from '../../../shared/roster.js';
+import type { Highlight } from '../../../shared/summary.js';
 import { CricketBall } from '../components/CricketBall.js';
 import { HeaderPill, PILL } from '../components/HeaderPill.js';
 import { LaptopPage } from '../components/LaptopPage.js';
@@ -29,6 +30,12 @@ function TeamScore({ team, score, won }: { team: string; score: { runs: number; 
       </dd>
     </div>
   );
+}
+
+/** "From 19 balls faced" adds nothing under a sentence that says "off 19 balls". */
+function alreadySaid({ text, source }: Highlight): boolean {
+  const balls = /^From (\d+ balls?) faced$/.exec(source)?.[1];
+  return balls !== undefined && new RegExp(`\\boff ${balls}\\b`).test(text);
 }
 
 export function SummaryPage() {
@@ -107,8 +114,7 @@ export function SummaryPage() {
               <span className="whitespace-nowrap font-khand text-[52px] font-bold leading-[0.9] text-champagne">{h.figure}</span>
               <span className="text-[17px] leading-[1.35]">
                 {h.text}
-                <br />
-                <span className="text-[14px] text-[#DCEBEC]">{h.source}</span>
+                {!alreadySaid(h) && <span className="block text-[14px] text-[#DCEBEC]">{h.source}</span>}
               </span>
             </li>
           ))}

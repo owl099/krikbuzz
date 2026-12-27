@@ -98,6 +98,9 @@ describe('the innings summary, with a real browser', () => {
     expect(await page.locator('ol li').count()).toBe(3);
     const text = await page.locator('body').innerText();
     for (const part of ['Innings break', '120/0', '20 overs at 6.00 an over. Kochi Tides need 121.', 'Taken from the scorecard.']) expect(text).toContain(part);
+    expect(text).toMatch(/off \d+ balls/);
+    expect(text).not.toMatch(/From \d+ balls? faced/); // the sentence has just said so
+    expect(text).toMatch(/From over/); // the others still say where they came from
     await page.getByRole('link', { name: 'Call over 1' }).waitFor({ timeout: 5_000 });
     await bowl(120);
     await page.getByRole('heading', { name: 'Match tied', exact: true }).waitFor({ timeout: 5_000 });
