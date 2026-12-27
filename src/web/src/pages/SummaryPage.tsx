@@ -122,7 +122,7 @@ export function SummaryPage() {
         <p className="my-3.5 text-[14px] text-[#DCEBEC]">{credit}</p>
       </main>
 
-      <div className="flex-none px-side-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:pl-10">
+      <div className="flex-none px-side-6 pb-[calc(1.5rem+var(--bottom))] lg:pl-10">
         <Link to="/predict" className="flex h-[52px] items-center justify-center rounded-xl bg-champagne px-5 font-khand text-[23px] font-bold leading-none text-ink">
           {live.openOver ? `Call over ${live.openOver.over}` : 'Call the next over'}
         </Link>

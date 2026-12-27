@@ -67,8 +67,8 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Match"
-      className="grid flex-none grid-cols-5 border-t border-line bg-white px-[var(--side)] pb-[env(safe-area-inset-bottom)] text-center text-[13px] font-mukta font-semibold"
-      style={{ height: 'calc(66px + env(safe-area-inset-bottom))' }}
+      className="grid flex-none grid-cols-5 border-t border-line bg-white px-[var(--side)] pb-[var(--bottom)] text-center text-[13px] font-mukta font-semibold"
+      style={{ height: 'calc(66px + var(--bottom))' }}
     >
       {TABS.map((tab) => (
         <NavLink

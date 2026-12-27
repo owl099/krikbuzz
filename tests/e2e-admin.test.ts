@@ -305,7 +305,9 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
   it.each([320, 360, 393, 412, 768])('at %i px pages fill the width, and the tabs stay above the gesture bar with their background behind it', async (width) => {
     const page = await open('/', admin, width);
     const cdp = await page.context().newCDPSession(page);
-    for (const [top, bottom] of [[0, 48], [47, 34]] as const) { // an Android phone, and an iPhone from its Home Screen
+    // No bar, Android phones, and an iPhone from its Home Screen.
+    const insets = width === 393 ? [[0, 0], [0, 24], [0, 48], [47, 34]] : [[0, 48], [47, 34]];
+    for (const [top, bottom] of insets as [number, number][]) {
       await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top, bottom, left: 0, right: 0 } } as never);
       for (const path of ['/', '/card', '/predict', '/chat', '/ask', '/matches', '/summary', '/admin', '/login']) {
         await page.goto(`${base}${path}`, { waitUntil: 'load' });
@@ -321,7 +323,7 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
         expect([path, at.frame.left, at.frame.right, at.wide]).toEqual([path, 0, width, width]);
         expect(at.frame.top).toBe(top);
         expect(at.frame.bottom).toBeGreaterThanOrEqual(at.height);
-        if (at.tabs) expect([path, at.tabs.bottom, at.tab!.bottom]).toEqual([path, at.height, at.height - bottom]);
+        if (at.tabs) expect([path, at.tabs.bottom, at.tabs.top, at.tab!.bottom]).toEqual([path, at.height, at.height - 66 - Math.min(bottom, 18), at.height - Math.min(bottom, 18)]);
         if (at.words && width === 768) expect(at.words.right - at.words.left).toBeLessThanOrEqual(640);
       }
     }

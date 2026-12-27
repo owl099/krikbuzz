@@ -33,6 +33,8 @@ body::before {
 /* Phones use the whole width. Wider than 640px, headers still do, but text keeps a comfortable width. */
 :root {
   --side: 0px;
+  /* A gesture bar's line is about 10px up, so this clears it. The whole inset, up to 48px, looks like an empty strip. */
+  --bottom: min(env(safe-area-inset-bottom), 18px);
 }
 
 @media (min-width: 640px) and (max-width: 1023.98px) {

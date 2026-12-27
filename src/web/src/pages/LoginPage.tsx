@@ -70,7 +70,7 @@ export function LoginPage() {
         Every ball in under a second. Call the next over before it&rsquo;s bowled.
       </p>
 
-      <main className="flex flex-1 flex-col gap-3.5 rounded-t-panel bg-white px-side-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-5 text-ink lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-center lg:overflow-y-auto lg:rounded-none lg:px-10">
+      <main className="flex flex-1 flex-col gap-3.5 rounded-t-panel bg-white px-side-6 pb-[calc(1.25rem+var(--bottom))] pt-5 text-ink lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-center lg:overflow-y-auto lg:rounded-none lg:px-10">
         <div className="grid grid-cols-2 gap-1 rounded-btn bg-soft p-1" role="tablist" aria-label="Sign up or log in">
           {(['signup', 'login'] as const).map((m) => (
             <button
