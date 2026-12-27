@@ -146,7 +146,7 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
         if (path === '/') parts.push(page.getByRole('link', { name: 'Matches', exact: true }), page.locator('header [role="status"]'), page.locator('header h1'));
         else parts.push(page.getByRole('heading', { name: 'Matches', exact: true }));
         if (path === '/' && blocked) await page.getByText('Updating every few seconds').waitFor({ timeout: 15_000 });
-        await parts[0]!.waitFor();
+        for (const part of parts) await part.waitFor(); // the loading screen has some of them already
         const boxes = await Promise.all(parts.map(async (p) => (await p.boundingBox())!));
         for (const [i, a] of boxes.entries()) {
           expect(a.x).toBeGreaterThanOrEqual(0);
@@ -158,6 +158,22 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
       await page.close();
     }
   }, 60_000);
+
+  it.each([320, 1366])('at %i px every page has Log in or the name menu, and the menu opens in full', async (width) => {
+    for (const path of ['/', '/card', '/predict', '/chat', '/ask', '/matches', '/summary', '/admin']) {
+      const guest = await open(path, null, width);
+      await guest.getByRole('link', { name: 'Log in', exact: true }).first().waitFor();
+      await guest.close();
+      const page = await open(path, admin, width);
+      await page.locator('button[aria-haspopup="menu"]').click();
+      const item = page.getByRole('menuitem', { name: 'Log out' });
+      await item.click({ trial: true }); // fails if anything covers it
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      await page.close();
+    }
+  }, 40_000);
 
   it('after logging in, an admin lands on Admin, unless another page sent them; a fan goes back', async () => {
     async function logIn(page: Page, email: string) {
@@ -187,6 +203,7 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
   it('the matches list shows the score and opens the match', async () => {
     const page = await open('/matches', null);
     await page.getByRole('heading', { name: 'Jaipur v Kochi Tides' }).waitFor();
+    await page.getByRole('navigation').getByRole('link', { name: 'Predict' }).waitFor(); // the phone menu is here too
     const { score } = (await app.inject('/api/matches')).json().matches[0];
     await page.getByText(`${score.runs}/${score.wickets}`, { exact: true }).waitFor();
     await page.getByText('Open match centre').click();

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CricketBall } from '../components/CricketBall.js';
+import { HeaderPill, PILL } from '../components/HeaderPill.js';
 import { LaptopPage } from '../components/LaptopPage.js';
 import { useIsLaptop } from '../lib/useIsLaptop.js';
 import { useAuth } from '../lib/auth-context.js';
@@ -50,6 +51,14 @@ export function LoginPage() {
     >
       <header className="relative h-[330px] flex-none lg:h-auto lg:min-h-[330px]">
         <CricketBall size={430} className="left-[60px] top-[-120px] lg:left-auto lg:right-10" />
+        {!isLaptop && (
+          <div className="relative z-10 flex items-center justify-between px-5 pt-3">
+            <Link to="/" className={`${PILL} bg-peacock-deep text-white no-underline`}>
+              Back to live
+            </Link>
+            <HeaderPill guestLink={false} />
+          </div>
+        )}
         <h1 className="absolute bottom-5 left-6 m-0 font-khand text-[64px] font-bold leading-[0.88]">
           Krikbuzz
           <br />

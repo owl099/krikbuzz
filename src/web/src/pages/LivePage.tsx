@@ -6,22 +6,25 @@ import { useChatMessages, type ChatMessages } from '../lib/useChat.js';
 import { useMatchLeaderboard } from '../lib/useLeaderboard.js';
 import { useMyPicks, type MyPicks } from '../lib/useMyPicks.js';
 import { connectionLabel } from '../lib/connectionLabel.js';
-import { pluralize } from '../lib/format.js';
+import { headline, pluralize, TEAMS } from '../lib/format.js';
 import { useAuth } from '../lib/auth-context.js';
 import { summaryHeading } from '../lib/summaryHeading.js';
 import type { InningsSummary } from '../../../shared/summary.js';
-import { HeaderPill } from '../components/HeaderPill.js';
+import { HeaderPill, PILL } from '../components/HeaderPill.js';
 import { BottomNav } from '../components/BottomNav.js';
 import { AlertButton } from '../components/AlertButton.js';
 import { BallLog } from '../components/BallLog.js';
 import { ChatPanel } from '../components/ChatPanel.js';
 import { OverAndCommentary } from '../components/Commentary.js';
 import { CricketBall } from '../components/CricketBall.js';
+import { Facing } from '../components/Facing.js';
 import { LAPTOP_PANEL, LaptopPage } from '../components/LaptopPage.js';
 import { Leaderboard } from '../components/Leaderboard.js';
+import { PlainPage } from '../components/PlainPage.js';
 import { PredictWidget } from '../components/PredictWidget.js';
 import { ScoreBar } from '../components/ScoreBar.js';
 import { ShortScorecard } from '../components/ShortScorecard.js';
+import { SimulatedLabel } from '../components/SimulatedLabel.js';
 import { SummaryCard } from '../components/SummaryCard.js';
 import { ThisOver } from '../components/ThisOver.js';
 import { LoadingState, ErrorState, EmptyMatchState } from '../components/states.js';
@@ -57,7 +60,14 @@ export function LivePage() {
       </LaptopPage>
     );
   }
-  if (notReady) return <div className="mx-auto flex h-full max-w-[390px] flex-col bg-white">{notReady}</div>;
+  if (notReady) {
+    return (
+      <PlainPage>
+        {notReady}
+        <BottomNav />
+      </PlainPage>
+    );
+  }
   return <PhoneLive live={live} myPicks={myPicks} summary={summary} />;
 }
 
@@ -66,7 +76,7 @@ function LaptopLive({ live, myPicks, summary, chat }: LiveProps & { chat: ChatMe
   const { auth } = useAuth();
   const board = useMatchLeaderboard(MATCH_ID, live, myPicks);
   return (
-    <main className="grid min-h-0 flex-1 grid-cols-[230px_minmax(0,1fr)_300px] xl:grid-cols-[300px_minmax(0,1fr)_340px] grid-rows-[minmax(0,1fr)] gap-4">
+    <main className="grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[300px_minmax(0,1fr)_340px] grid-rows-[minmax(0,1fr)] gap-4">
       <ShortScorecard live={live} />
 
       <div className={`${LAPTOP_PANEL} flex min-h-0 flex-col overflow-hidden`}>
@@ -85,7 +95,7 @@ function LaptopLive({ live, myPicks, summary, chat }: LiveProps & { chat: ChatMe
         <div className={`${LAPTOP_PANEL} flex-none px-4 py-3`}>
           <Leaderboard board={board} signedIn={auth !== null} top={5} />
         </div>
-        <div className={`${LAPTOP_PANEL} flex min-h-[320px] flex-1 flex-col overflow-hidden`}>
+        <div className={`${LAPTOP_PANEL} flex min-h-[240px] flex-1 flex-col overflow-hidden`}>
           <h2 className="m-0 flex-none px-4 pt-3 font-khand text-[23px] font-bold leading-[1.1]">Fan chat</h2>
           <ChatPanel matchId={MATCH_ID} live={live} chat={chat} />
         </div>
@@ -95,32 +105,33 @@ function LaptopLive({ live, myPicks, summary, chat }: LiveProps & { chat: ChatMe
 }
 
 function PhoneLive({ live, myPicks, summary }: LiveProps) {
-  const isAdmin = useAuth().auth?.user.role === 'admin';
-  const headline =
-    live.innings === 2 && live.target !== null
-      ? `${live.battingTeamName} chasing ${live.target}`
-      : `${live.battingTeamName} batting`;
-
   return (
     <div className="mx-auto flex h-full max-w-[390px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink">
-      <header className="relative flex-none px-5 pb-4 pt-3 text-white" style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}>
+      <header className="relative z-10 flex-none px-5 pb-3 pt-2.5 text-white" style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}>
         <CricketBall size={300} className="-right-[120px] -top-[70px]" />
 
         {/* One more button for admins, so on a narrow phone the buttons may need their own line. */}
-        <div className={`relative z-10 flex items-center justify-between ${isAdmin ? 'flex-wrap gap-2' : ''}`}>
-          <span className="flex items-center gap-1.5 rounded-full bg-peacock-deep px-3 py-1 text-[14px] font-semibold" role="status">
-            <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
-            {connectionLabel(live.connection)}
-          </span>
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+          <p className="m-0 font-khand text-[22px] font-bold leading-none">Krikbuzz Live</p>
           <div className="flex items-center gap-2">
-            <Link to="/matches" className="rounded-full bg-peacock-deep px-3 py-1 text-[14px] font-semibold text-white no-underline">
+            <Link to="/matches" className={`${PILL} bg-peacock-deep text-white no-underline`}>
               Matches
             </Link>
             <HeaderPill />
           </div>
         </div>
 
-        <h1 className="relative mt-0.5 text-[16px] font-semibold leading-[1.3]">{headline}</h1>
+        <div className="relative mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h1 className="m-0 text-[17px] font-semibold leading-[1.3]">{TEAMS}</h1>
+          <SimulatedLabel />
+        </div>
+        <div className="relative mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="flex items-center gap-1.5 rounded-full bg-peacock-deep px-2.5 py-0.5 text-[14px] font-semibold" role="status">
+            <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
+            {connectionLabel(live.connection)}
+          </span>
+          <p className="m-0">{headline(live)}</p>
+        </div>
 
         {live.scorecard && (
           <div className="relative mt-3 flex items-baseline gap-3.5">
@@ -159,6 +170,7 @@ function PhoneLive({ live, myPicks, summary }: LiveProps) {
               {live.batters.map((b) => (
                 <span key={b.name} className="font-semibold">
                   {b.name} {b.runs} ({b.balls})
+                  {b.name === live.facing && <Facing />}
                 </span>
               ))}
             </div>
@@ -173,7 +185,7 @@ function PhoneLive({ live, myPicks, summary }: LiveProps) {
           </section>
 
           {live.thisOver && <ThisOver thisOver={live.thisOver} />}
-          <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} className="mx-4" />
+          <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} compact className="mx-4" />
           <BallLog balls={live.currentInningsBalls} />
         </>
       )}

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LiveMatchView } from '../lib/useLiveMatch.js';
 import { connectionLabel } from '../lib/connectionLabel.js';
-import { pluralize } from '../lib/format.js';
+import { headline, pluralize, TEAMS } from '../lib/format.js';
 import { CricketBall } from './CricketBall.js';
 
 /** Laptops only: the score on one line, under the top bar on every page. `isTitle` on Live, where it's the page's own heading. */
@@ -14,9 +14,10 @@ export function ScoreBar({ live, isTitle = false, children }: { live: LiveMatchV
       <div className="relative mx-auto flex h-[68px] max-w-[1280px] items-center gap-5 px-6">
         {scorecard && (
           <>
-            <Title className="m-0 max-w-[210px] text-[16px] font-semibold leading-[1.25]">
-              {live.innings === 2 && live.target !== null ? `${live.battingTeamName} chasing ${live.target}` : `${live.battingTeamName} batting`}
-            </Title>
+            <div className="whitespace-nowrap leading-[1.35]">
+              <Title className="m-0 text-[16px] font-semibold">{TEAMS}</Title>
+              <p className="m-0">{headline(live)}</p>
+            </div>
             <div className="flex items-baseline gap-2.5 whitespace-nowrap font-khand [font-variant-numeric:tabular-nums]">
               <span className="text-[46px] font-bold leading-none">
                 {scorecard.runs}/{scorecard.wickets}

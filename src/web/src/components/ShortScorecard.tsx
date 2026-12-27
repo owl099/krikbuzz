@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { DEMO_MATCH_CONFIG } from '../../../shared/roster.js';
 import { deriveInningsScorecard } from '../../../shared/scorecardDetail.js';
 import type { LiveMatchView } from '../lib/useLiveMatch.js';
+import { Facing } from './Facing.js';
 import { LAPTOP_PANEL } from './LaptopPage.js';
 
 const HEAD = 'border-b-2 border-ink py-1 text-[14px] font-semibold text-muted';
@@ -17,7 +18,7 @@ function Table({ name, columns, children }: { name: string; columns: string[]; c
             {name}
           </th>
           {columns.map((label) => (
-            <th key={label} scope="col" className={`${HEAD} w-10 text-right`}>
+            <th key={label} scope="col" className={`${HEAD} w-8 text-right`}>
               {label}
             </th>
           ))}
@@ -42,6 +43,7 @@ export function ShortScorecard({ live }: { live: LiveMatchView }) {
           <tr key={row.name} className={row.status.kind === 'out' ? 'text-muted' : 'font-semibold'}>
             <th scope="row" className={`${CELL} text-left font-[inherit]`}>
               {row.name}
+              {row.name === live.facing && <Facing />}
             </th>
             <td className={NUM}>{row.runs}</td>
             <td className={NUM}>{row.balls}</td>

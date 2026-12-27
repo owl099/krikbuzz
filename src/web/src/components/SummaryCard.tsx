@@ -10,7 +10,7 @@ export function SummaryCard({ summary, heading }: { summary: InningsSummary; hea
         {heading}
         {summary.innings === 1 && ` ${score}`}
       </span>
-      <span className="whitespace-nowrap font-semibold text-champagne">How they got there ›</span>
+      <span className="whitespace-nowrap font-semibold text-champagne">Summary ›</span>
     </Link>
   );
 }

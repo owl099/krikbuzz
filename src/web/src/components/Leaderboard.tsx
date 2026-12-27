@@ -50,7 +50,12 @@ export function Leaderboard({ board, signedIn, top }: { board: LeaderboardView; 
           Loading…
         </p>
       )}
-      {entries?.length === 0 && !me && <p className="m-0 py-2 text-muted">No picks yet this round.</p>}
+      {entries?.length === 0 && !me && (
+        <div className="py-2 text-muted">
+          <p className="m-0 font-semibold text-ink">No picks yet in this match</p>
+          <p className="m-0">Fans who call an over appear here, and points are added when it ends. {signedIn ? 'Choose a range to be the first.' : 'Log in to be the first.'}</p>
+        </div>
+      )}
 
       {entries && (
         <ol className="m-0 list-none p-0">

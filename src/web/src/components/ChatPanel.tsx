@@ -117,7 +117,12 @@ export function ChatPanel({ matchId, live, chat }: { matchId: string; live: Live
             </button>
           </p>
         )}
-        {status === 'ready' && messages.length === 0 && <p className="m-0 text-center text-muted">No messages yet. Be the first.</p>}
+        {status === 'ready' && messages.length === 0 && (
+          <div className="m-auto max-w-[300px] py-4 text-center text-muted">
+            <p className="m-0 font-semibold text-ink">No messages yet</p>
+            <p className="m-0">Fans’ messages appear here, along with every four, six and wicket. {auth ? 'Write the first one below.' : 'Log in to write the first one.'}</p>
+          </div>
+        )}
         {feed.map((item) =>
           item.type === 'marker' ? (
             <MarkerPill key={item.marker.key} marker={item.marker} />

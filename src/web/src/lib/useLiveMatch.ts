@@ -68,7 +68,10 @@ export interface LiveMatchView {
   scorecard: ReturnType<typeof computeScorecard> | null;
   chaseStatus: ReturnType<typeof computeChaseStatus>;
   firstInningsScorecard: ReturnType<typeof computeScorecard> | null;
+  /** The two at the crease, in batting order, so they don't swap places on every single. */
   batters: ReturnType<typeof deriveBatters>;
+  /** Which of them faces the next ball. */
+  facing: string | null;
   bowlerFigures: ReturnType<typeof deriveBowlerFigures> | null;
   thisOver: { over0: number; overDisplay: number; balls: BallMessage[]; runs: number } | null;
   openOver: OpenOver | null;
@@ -340,6 +343,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
         chaseStatus: null,
         firstInningsScorecard: null,
         batters: [],
+        facing: null,
         bowlerFigures: null,
         thisOver: null,
         openOver: null,
@@ -377,7 +381,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
     const nonStrikerName = simState.battingTeam.battingOrder[simState.current.nonStrikerIndex] ?? null;
     const batters = deriveBatters(
       currentInningsBalls,
-      [strikerName, nonStrikerName].filter((n): n is string => n !== null),
+      simState.battingTeam.battingOrder.filter((n) => n === strikerName || n === nonStrikerName),
     );
 
     const bowlerFigures = simState.current.currentBowler
@@ -411,6 +415,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
       chaseStatus,
       firstInningsScorecard,
       batters,
+      facing: strikerName,
       bowlerFigures,
       thisOver,
       openOver,

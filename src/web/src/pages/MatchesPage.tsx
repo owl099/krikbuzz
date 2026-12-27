@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { BottomNav } from '../components/BottomNav.js';
 import { OverAndCommentary } from '../components/Commentary.js';
 import { CricketBall } from '../components/CricketBall.js';
 import { HeaderPill } from '../components/HeaderPill.js';
 import { LAPTOP_PANEL, LaptopPage } from '../components/LaptopPage.js';
+import { SimulatedLabel } from '../components/SimulatedLabel.js';
 import { ShortScorecard } from '../components/ShortScorecard.js';
 import { apiFetch } from '../lib/api.js';
 import { pluralize } from '../lib/format.js';
@@ -26,9 +28,10 @@ function MatchCard({ match, live }: { match: Match; live: LiveMatchView }) {
       style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}
     >
       <CricketBall size={250} seam={false} className="-right-[90px] -top-10" />
-      <span className="relative flex items-center gap-2 text-[14px] font-semibold">
+      <span className="relative flex flex-wrap items-center gap-2 text-[14px] font-semibold">
         <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
         Live{live.innings && `, ${live.innings === 1 ? '1st' : '2nd'} innings`}
+        <SimulatedLabel />
       </span>
       <h2 className="relative m-0 mt-2.5 text-[18px] font-semibold">
         {match.teamA} v {match.teamB}
@@ -108,12 +111,13 @@ export function MatchesPage() {
     );
   }
   return (
-    <div className="mx-auto flex min-h-full max-w-[390px] flex-col px-5 py-5 font-mukta text-[15px] leading-[1.4] text-ink">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-2">
+    <div className="mx-auto flex h-full max-w-[390px] flex-col bg-white font-mukta text-[15px] leading-[1.4] text-ink">
+      <header className="relative z-10 flex flex-none flex-wrap items-center justify-between gap-x-2 px-5 pb-3 pt-4">
         <h1 className="m-0 font-khand text-[40px] font-bold leading-[1.1]">Matches</h1>
         <HeaderPill />
       </header>
-      {body}
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{body}</div>
+      <BottomNav />
     </div>
   );
 }

@@ -101,6 +101,15 @@ describe('the innings summary, with a real browser', () => {
     await page.getByRole('link', { name: 'Call over 1' }).waitFor({ timeout: 5_000 });
     await bowl(120);
     await page.getByRole('heading', { name: 'Match tied', exact: true }).waitFor({ timeout: 5_000 });
+    const scores = async () => (await page.locator('dl > div').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
+    const both = ['Jaipur 20.0 ov 120/0', 'Kochi Tides 20.0 ov 120/0'];
+    await expect.poll(scores).toEqual(both);
+    // Still both once the next match has replaced this one's balls on the page, and for someone who opens it then.
+    await bowl(1);
+    await page.getByText('Last match', { exact: true }).waitFor({ timeout: 5_000 });
+    await expect.poll(scores).toEqual(both);
+    await page.reload();
+    await expect.poll(scores, { timeout: 5_000 }).toEqual(both);
     await page.close();
   }, 45_000);
 
@@ -118,7 +127,8 @@ describe('the innings summary, with a real browser', () => {
     expect(await live.locator(CARD).innerText()).not.toContain('Last match');
     await bowl(1);
     await live.locator(CARD).filter({ hasText: 'Last match: Match tied' }).waitFor({ timeout: 5_000 });
-    await full.getByRole('heading', { name: 'Last match: Match tied' }).waitFor({ timeout: 5_000 });
+    await full.getByText('Last match', { exact: true }).waitFor({ timeout: 5_000 });
+    await full.getByRole('heading', { name: 'Match tied', exact: true }).waitFor();
     // And for someone who opens it now.
     await live.reload();
     await live.locator(CARD).filter({ hasText: 'Last match: Match tied' }).waitFor({ timeout: 5_000 });

@@ -141,9 +141,12 @@ describe('Predict and Scorecard screens, with a real browser', () => {
     const auth = await signup('Asha');
     const { page, seen, done } = await open('/predict', auth);
 
+    await see(page, 'Right range 10 points, next to it 3.');
+    await page.getByRole('button', { name: 'Choose a range' }).click();
+    await see(page, 'Tap 0–5, 6–10 or 11+.');
     await page.getByRole('button', { name: '11+' }).click();
     await page.getByRole('button', { name: 'Save pick' }).click();
-    await see(page, '11+ saved. 10 points if right, 3 if one bucket out.');
+    await see(page, '11+ saved for over 1.');
 
     await bowl(FOUR);
     await see(page, 'Over 1, locked');
@@ -199,7 +202,7 @@ describe('Predict and Scorecard screens, with a real browser', () => {
 
     await page.unroute('**/leaderboard');
     await page.getByRole('button', { name: 'Retry' }).click();
-    await see(page, 'No picks yet this round.');
+    await see(page, 'No picks yet in this match');
     expect(await page.getByText('Couldn’t load the leaderboard').count()).toBe(0);
     await context.close();
   }, 40_000);
@@ -208,14 +211,14 @@ describe('Predict and Scorecard screens, with a real browser', () => {
     const { page, done } = await open('/predict');
     await see(page, 'Log in to join the leaderboard');
     await page.getByRole('button', { name: '6–10' }).click();
-    await page.getByRole('button', { name: 'Save pick' }).click();
+    await page.getByRole('button', { name: 'Log in to play' }).click();
     await page.waitForURL('**/login');
     await page.getByLabel(/name/i).fill('Gita');
     await page.getByLabel(/email/i).fill('gita@e2e.test');
     await page.getByLabel(/password/i).fill('hunter22');
     await page.locator('form button[type=submit]').click();
     await page.waitForURL('**/predict');
-    await see(page, '6–10 saved. 10 points if right, 3 if one bucket out.');
+    await see(page, '6–10 saved for over 1.');
     expect(await db.select().from(predictions)).toHaveLength(1);
     await done();
   }, 40_000);
@@ -255,6 +258,34 @@ describe('Predict and Scorecard screens, with a real browser', () => {
     expect([...predict.seen.errors, ...card.seen.errors]).toEqual([]);
     await predict.done();
     await card.done();
+  }, 40_000);
+
+  it('Live on a phone: a short Predict box that opens, saves and closes; guests come back; the facing batter is marked', async () => {
+    await bowl(ONE); // Shah takes a single, so Verma faces
+    const { page, done } = await open('/');
+    const box = page.getByRole('region', { name: 'Predict the next over' });
+    await box.getByRole('button', { name: 'Log in to play' }).click();
+    await page.waitForURL('**/login');
+    await page.getByLabel(/name/i).fill('Mira');
+    await page.getByLabel(/email/i).fill('mira@e2e.test');
+    await page.getByLabel(/password/i).fill('hunter22');
+    await page.locator('form button[type=submit]').click();
+    await page.waitForURL(`${base}/`);
+
+    await page.getByRole('heading', { name: 'Jaipur v Kochi Tides' }).waitFor();
+    await see(page, 'Simulated match');
+    const crease = page.getByRole('region', { name: 'At the crease' }).locator('span.font-semibold');
+    expect(await crease.filter({ hasText: 'facing' }).first().innerText()).toMatch(/^A\. Verma 0 \(0\)\s*facing$/);
+
+    expect((await box.boundingBox())!.height).toBeLessThan(110); // it was 161
+    expect(await box.getByRole('button', { name: '6–10' }).count()).toBe(0);
+    await box.getByRole('button', { name: 'Choose a range' }).click();
+    await box.getByRole('button', { name: '6–10' }).click();
+    await box.getByRole('button', { name: 'Save pick' }).click();
+    await box.getByRole('heading', { name: 'Over 2: 6–10 saved' }).waitFor();
+    expect(await box.getByRole('button').count()).toBe(0);
+    expect(await db.select().from(predictions)).toMatchObject([{ over: 2, bucket: '6-10' }]);
+    await done();
   }, 40_000);
 
   it.each([320, 390])('at %i px every ball of a long over fits on Live', async (width) => {
