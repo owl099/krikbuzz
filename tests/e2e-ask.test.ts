@@ -303,7 +303,9 @@ describe('Ask screen and fresh lines, with a real browser', () => {
       }
       expect(boxes[0]!.width).toBeGreaterThan(150);
       const nav = (await page.getByRole('navigation').boundingBox())!;
-      expect(nav.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
+      // Tabs at the bottom of a phone, at the top of a laptop.
+      if (width < 1024) expect(nav.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
+      else expect(nav.y + nav.height).toBeLessThanOrEqual(boxes[0]!.y);
       expect(nav.y + nav.height).toBeLessThanOrEqual(height);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       return boxes[0]!.y;

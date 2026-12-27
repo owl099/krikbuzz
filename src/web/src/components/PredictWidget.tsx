@@ -14,12 +14,14 @@ export function PredictWidget({
   openOver,
   myPicks,
   large = false,
+  className = '',
 }: {
   matchId: string;
   openOver: OpenOver | null;
   myPicks: MyPicks;
   /** The Predict screen's bigger version of the same panel. */
   large?: boolean;
+  className?: string;
 }) {
   const { auth } = useAuth();
   const navigate = useNavigate();
@@ -91,7 +93,7 @@ export function PredictWidget({
   const displayBucket = savedPick?.bucket ?? selected;
 
   return (
-    <section aria-label="Predict the next over" className={`flex-none bg-champagne font-mukta ${large ? 'rounded-[16px] px-4 pb-4 pt-3.5' : 'mx-4 rounded-panel px-3.5 pb-3.5 pt-3'}`}>
+    <section aria-label="Predict the next over" className={`flex-none bg-champagne font-mukta ${large ? 'rounded-[16px] px-4 pb-4 pt-3.5' : 'rounded-panel px-3.5 pb-3.5 pt-3'} ${className}`}>
       <div className="flex items-baseline justify-between">
         <h2 className={`m-0 font-khand font-bold leading-[1.1] text-ink ${large ? 'text-[28px]' : 'text-[23px]'}`}>Runs in over {openOver.over}?</h2>
         <span className={`font-semibold text-ink ${large ? 'text-[15px]' : 'text-[14px]'}`}>

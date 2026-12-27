@@ -1,87 +1,113 @@
 import { Link } from 'react-router-dom';
-import { useLiveMatch } from '../lib/useLiveMatch.js';
+import { useLiveMatch, type LiveMatchView } from '../lib/useLiveMatch.js';
 import { useInningsSummary } from '../lib/useInningsSummary.js';
-import { useMyPicks } from '../lib/useMyPicks.js';
+import { useIsLaptop } from '../lib/useIsLaptop.js';
+import { useChatMessages, type ChatMessages } from '../lib/useChat.js';
+import { useMatchLeaderboard } from '../lib/useLeaderboard.js';
+import { useMyPicks, type MyPicks } from '../lib/useMyPicks.js';
+import { connectionLabel } from '../lib/connectionLabel.js';
 import { pluralize } from '../lib/format.js';
 import { useAuth } from '../lib/auth-context.js';
 import { summaryHeading } from '../lib/summaryHeading.js';
+import type { InningsSummary } from '../../../shared/summary.js';
 import { HeaderPill } from '../components/HeaderPill.js';
 import { BottomNav } from '../components/BottomNav.js';
 import { AlertButton } from '../components/AlertButton.js';
 import { BallLog } from '../components/BallLog.js';
+import { ChatPanel } from '../components/ChatPanel.js';
+import { OverAndCommentary } from '../components/Commentary.js';
+import { CricketBall } from '../components/CricketBall.js';
+import { LAPTOP_PANEL, LaptopPage } from '../components/LaptopPage.js';
+import { Leaderboard } from '../components/Leaderboard.js';
 import { PredictWidget } from '../components/PredictWidget.js';
+import { ScoreBar } from '../components/ScoreBar.js';
+import { ShortScorecard } from '../components/ShortScorecard.js';
 import { SummaryCard } from '../components/SummaryCard.js';
 import { ThisOver } from '../components/ThisOver.js';
 import { LoadingState, ErrorState, EmptyMatchState } from '../components/states.js';
 
 const MATCH_ID = 'demo';
 
-function connectionLabel(connection: string): string {
-  if (connection === 'open') return 'Live';
-  if (connection === 'polling') return 'Updating every few seconds';
-  return 'Reconnecting';
+interface LiveProps {
+  live: LiveMatchView;
+  myPicks: MyPicks;
+  summary: InningsSummary | null;
 }
 
 export function LivePage() {
-  const live = useLiveMatch(MATCH_ID);
+  // Both layouts share this page's one WebSocket. Chat is only loaded, and shown, on a laptop.
+  const chat = useChatMessages(MATCH_ID);
+  const live = useLiveMatch(MATCH_ID, chat.apply);
   const myPicks = useMyPicks(MATCH_ID, live);
   const { summary } = useInningsSummary(MATCH_ID, live);
+  const isLaptop = useIsLaptop();
+
+  const notReady =
+    live.status === 'loading' ? <LoadingState /> : live.status === 'error' ? <ErrorState message={live.errorMessage ?? 'Could not load the match.'} /> : null;
+  if (isLaptop) {
+    return (
+      <LaptopPage
+        scoreBar={
+          <ScoreBar live={live} isTitle>
+            <AlertButton matchId={MATCH_ID} round={live.round} />
+          </ScoreBar>
+        }
+      >
+        {notReady ?? <LaptopLive live={live} myPicks={myPicks} summary={summary} chat={chat} />}
+      </LaptopPage>
+    );
+  }
+  if (notReady) return <div className="mx-auto flex h-full max-w-[390px] flex-col bg-white">{notReady}</div>;
+  return <PhoneLive live={live} myPicks={myPicks} summary={summary} />;
+}
+
+/** The scorecard, the commentary, and everything a fan can join in with, side by side. Each column scrolls by itself. */
+function LaptopLive({ live, myPicks, summary, chat }: LiveProps & { chat: ChatMessages }) {
+  const { auth } = useAuth();
+  const board = useMatchLeaderboard(MATCH_ID, live, myPicks);
+  return (
+    <main className="grid min-h-0 flex-1 grid-cols-[230px_minmax(0,1fr)_300px] xl:grid-cols-[300px_minmax(0,1fr)_340px] grid-rows-[minmax(0,1fr)] gap-4">
+      <ShortScorecard live={live} />
+
+      <div className={`${LAPTOP_PANEL} flex min-h-0 flex-col overflow-hidden`}>
+        {summary && <SummaryCard summary={summary} heading={summaryHeading(summary, live)} />}
+        {live.hasAnyBallThisRound ? (
+          <>
+            <OverAndCommentary live={live} />
+          </>
+        ) : (
+          <EmptyMatchState teamA={live.battingTeamName ?? ''} teamB={live.bowlingTeamName ?? ''} />
+        )}
+      </div>
+
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+        <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} />
+        <div className={`${LAPTOP_PANEL} flex-none px-4 py-3`}>
+          <Leaderboard board={board} signedIn={auth !== null} top={5} />
+        </div>
+        <div className={`${LAPTOP_PANEL} flex min-h-[320px] flex-1 flex-col overflow-hidden`}>
+          <h2 className="m-0 flex-none px-4 pt-3 font-khand text-[23px] font-bold leading-[1.1]">Fan chat</h2>
+          <ChatPanel matchId={MATCH_ID} live={live} chat={chat} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function PhoneLive({ live, myPicks, summary }: LiveProps) {
   const isAdmin = useAuth().auth?.user.role === 'admin';
-
-  if (live.status === 'loading') {
-    return (
-      <div className="mx-auto flex h-full max-w-[390px] lg:max-w-[960px] flex-col bg-white">
-        <LoadingState />
-      </div>
-    );
-  }
-
-  if (live.status === 'error') {
-    return (
-      <div className="mx-auto flex h-full max-w-[390px] lg:max-w-[960px] flex-col bg-white">
-        <ErrorState message={live.errorMessage ?? 'Could not load the match.'} />
-      </div>
-    );
-  }
-
   const headline =
     live.innings === 2 && live.target !== null
       ? `${live.battingTeamName} chasing ${live.target}`
       : `${live.battingTeamName} batting`;
 
   return (
-    <div className="mx-auto flex h-full max-w-[390px] lg:max-w-[960px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink">
-      <header
-        className="relative flex-none overflow-hidden px-5 pb-4 pt-3 text-white"
-        style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}
-      >
-        <svg
-          aria-hidden="true"
-          width="300"
-          height="300"
-          viewBox="0 0 300 300"
-          className="pointer-events-none absolute -right-[120px] -top-[70px]"
-        >
-          <defs>
-            <linearGradient id="live-ball-grad" x1="0.15" y1="0.1" x2="0.85" y2="0.9">
-              <stop offset="0" stopColor="#B8384A" />
-              <stop offset="1" stopColor="#4E0F20" />
-            </linearGradient>
-          </defs>
-          <circle cx="150" cy="150" r="150" fill="url(#live-ball-grad)" />
-          <path d="M88 14C140 90 140 210 88 286" fill="none" stroke="#E08A94" strokeWidth="2" />
-          <path
-            d="M78 18C130 92 130 208 78 282M98 10C150 88 150 212 98 290"
-            fill="none"
-            stroke="#F3D9DD"
-            strokeWidth="7"
-            strokeDasharray="2.5 8"
-            opacity="0.75"
-          />
-        </svg>
+    <div className="mx-auto flex h-full max-w-[390px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink">
+      <header className="relative flex-none px-5 pb-4 pt-3 text-white" style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}>
+        <CricketBall size={300} className="-right-[120px] -top-[70px]" />
 
         {/* One more button for admins, so on a narrow phone the buttons may need their own line. */}
-        <div className={`relative flex items-center justify-between ${isAdmin ? 'flex-wrap gap-2' : ''}`}>
+        <div className={`relative z-10 flex items-center justify-between ${isAdmin ? 'flex-wrap gap-2' : ''}`}>
           <span className="flex items-center gap-1.5 rounded-full bg-peacock-deep px-3 py-1 text-[14px] font-semibold" role="status">
             <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
             {connectionLabel(live.connection)}
@@ -127,33 +153,29 @@ export function LivePage() {
       {!live.hasAnyBallThisRound ? (
         <EmptyMatchState teamA={live.battingTeamName ?? ''} teamB={live.bowlingTeamName ?? ''} />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
-          <div className="flex-none lg:overflow-y-auto">
-            <section aria-label="At the crease" className="flex flex-none gap-3 bg-soft px-5 py-2.5">
-              <div className="flex flex-1 flex-col">
-                {live.batters.map((b) => (
-                  <span key={b.name} className="font-semibold">
-                    {b.name} {b.runs} ({b.balls})
-                  </span>
-                ))}
+        <>
+          <section aria-label="At the crease" className="flex flex-none gap-3 bg-soft px-5 py-2.5">
+            <div className="flex flex-1 flex-col">
+              {live.batters.map((b) => (
+                <span key={b.name} className="font-semibold">
+                  {b.name} {b.runs} ({b.balls})
+                </span>
+              ))}
+            </div>
+            {live.bowlerFigures && (
+              <div className="flex flex-col text-right">
+                <span className="font-semibold">{live.bowlerFigures.name}</span>
+                <span className="text-muted">
+                  {live.bowlerFigures.wickets} for {live.bowlerFigures.runsConceded} in {live.bowlerFigures.oversDisplay}
+                </span>
               </div>
-              {live.bowlerFigures && (
-                <div className="flex flex-col text-right">
-                  <span className="font-semibold">{live.bowlerFigures.name}</span>
-                  <span className="text-muted">
-                    {live.bowlerFigures.wickets} for {live.bowlerFigures.runsConceded} in {live.bowlerFigures.oversDisplay}
-                  </span>
-                </div>
-              )}
-            </section>
+            )}
+          </section>
 
-            {live.thisOver && <ThisOver thisOver={live.thisOver} />}
-
-            <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} />
-          </div>
-
+          {live.thisOver && <ThisOver thisOver={live.thisOver} />}
+          <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} className="mx-4" />
           <BallLog balls={live.currentInningsBalls} />
-        </div>
+        </>
       )}
 
       <BottomNav />

@@ -39,6 +39,8 @@ export function useChatMessages(matchId: string) {
   return { messages, status, apply, refresh };
 }
 
+export type ChatMessages = ReturnType<typeof useChatMessages>;
+
 /** Loads on opening and on every (re)connect; while the socket is down, keeps checking. */
 export function useChatRefresh(connection: ConnectionStatus, refresh: () => Promise<void>) {
   useEffect(() => void refresh(), [refresh]);

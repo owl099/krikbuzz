@@ -17,16 +17,24 @@ function Row({ entry, mine }: { entry: LeaderboardEntry; mine: boolean }) {
   );
 }
 
-export function Leaderboard({ board, signedIn }: { board: LeaderboardView; signedIn: boolean }) {
+/** `top` shows only that many rows, plus the fan's own, and links to the whole table on Predict. */
+export function Leaderboard({ board, signedIn, top }: { board: LeaderboardView; signedIn: boolean; top?: number }) {
   const { pathname } = useLocation();
-  const { entries, me, failed, retry } = board;
+  const { me, failed, retry } = board;
+  const entries = board.entries && top ? board.entries.slice(0, top) : board.entries;
   const meListed = me !== null && !!entries?.some((e) => e.userId === me.userId);
 
   return (
-    <section aria-label="Leaderboard" className="pb-3.5">
+    <section aria-label="Leaderboard" className={top ? '' : 'pb-3.5'}>
       <div className="mb-1 flex items-baseline justify-between">
         <h2 className="m-0 font-khand text-[23px] font-bold leading-[1.1]">Leaderboard</h2>
-        <span className="text-muted">Updates after each over</span>
+        {top ? (
+          <Link to="/predict" className="font-semibold text-peacock">
+            Full table
+          </Link>
+        ) : (
+          <span className="text-muted">Updates after each over</span>
+        )}
       </div>
 
       {failed && (
@@ -53,7 +61,7 @@ export function Leaderboard({ board, signedIn }: { board: LeaderboardView; signe
         </ol>
       )}
 
-      {!signedIn && (
+      {!signedIn && !top && (
         <Link
           to="/login"
           state={{ from: pathname }}

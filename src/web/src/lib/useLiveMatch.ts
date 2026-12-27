@@ -112,10 +112,10 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
   const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
-  const stoppedRef = useRef(false);
 
   useEffect(() => {
-    stoppedRef.current = false;
+    // Belongs to this run of the effect alone, so a page React has already dropped can never open a socket.
+    let stopped = false;
 
     // Applies one ball regardless of where it came from (WS push or the
     // polling fallback below) -- same dedupe/round-reset either way, so
@@ -154,7 +154,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
     }
 
     function startPolling() {
-      if (stoppedRef.current || pollIntervalRef.current) return;
+      if (stopped || pollIntervalRef.current) return;
       setState((s) => ({ ...s, connection: 'polling' }));
       void pollOnce();
       pollIntervalRef.current = setInterval(pollOnce, POLL_INTERVAL_MS);
@@ -185,13 +185,13 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
     }
 
     function forceReconnect() {
-      if (stoppedRef.current) return;
+      if (stopped) return;
       wsRef.current?.close();
       // onclose below schedules the actual reconnect.
     }
 
     function scheduleReconnect() {
-      if (stoppedRef.current) return;
+      if (stopped) return;
       armFallbackTimer();
       setState((s) => (s.connection === 'polling' ? s : { ...s, connection: 'reconnecting' }));
       const attempt = reconnectAttemptRef.current++;
@@ -201,13 +201,13 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
     }
 
     function connect() {
-      if (stoppedRef.current) return;
+      if (stopped) return;
       setState((s) => (s.connection === 'polling' ? s : { ...s, connection: 'connecting' }));
       const ws = new WebSocket(wsUrl(matchId, lastSeqRef.current));
       wsRef.current = ws;
 
       ws.onopen = () => {
-        if (stoppedRef.current) return;
+        if (stopped) return;
         reconnectAttemptRef.current = 0;
         clearFallbackTimer();
         stopPolling();
@@ -217,7 +217,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
       };
 
       ws.onmessage = (event) => {
-        if (stoppedRef.current) return;
+        if (stopped) return;
 
         let msg: { type?: string; entries?: LeaderboardEntry[] };
         try {
@@ -252,6 +252,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
       };
 
       ws.onclose = () => {
+        if (stopped) return;
         if (wsRef.current === ws) wsRef.current = null;
         if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
         scheduleReconnect();
@@ -281,7 +282,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
           roundBalls = ballsData.balls;
         }
 
-        if (stoppedRef.current) return;
+        if (stopped) return;
 
         setState((s) => ({
           ...s,
@@ -296,7 +297,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
         connect();
         armInactivityWatchdog();
       } catch (err) {
-        if (stoppedRef.current) return;
+        if (stopped) return;
         setState((s) => ({ ...s, status: 'error', errorMessage: err instanceof Error ? err.message : 'Failed to load match' }));
       }
     }
@@ -310,7 +311,7 @@ export function useLiveMatch(matchId: string, onChat?: (event: ChatMessage | Cha
     void bootstrap();
 
     return () => {
-      stoppedRef.current = true;
+      stopped = true;
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);

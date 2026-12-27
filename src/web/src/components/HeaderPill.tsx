@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { turnOffAlerts } from '../lib/push.js';
 import { useAuth } from '../lib/auth-context.js';
 
-export function HeaderPill() {
+/** `guestLink` is false only on the login page itself. */
+export function HeaderPill({ guestLink = true }: { guestLink?: boolean }) {
   const { auth, logout } = useAuth();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -33,6 +34,7 @@ export function HeaderPill() {
   }, [open]);
 
   if (!auth) {
+    if (!guestLink) return null;
     return (
       <Link
         to="/login"

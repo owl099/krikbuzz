@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth-context.js';
 import { apiFetch } from './api.js';
-import type { ConnectionStatus, LeaderboardEntry } from './useLiveMatch.js';
+import type { ConnectionStatus, LeaderboardEntry, LiveMatchView } from './useLiveMatch.js';
+import type { MyPicks } from './useMyPicks.js';
 
 /** Spreads out the "where am I?" lookups, so everyone outside the top 50 doesn't ask at the instant a broadcast lands. */
 const ME_JITTER_MS = 3_000;
@@ -105,4 +106,16 @@ export function useLeaderboard(
   const retry = useCallback(() => void load(latest.current.broadcast ? 'me' : 'list'), [load]);
 
   return { entries, me: listed ?? ownRow, failed, retry };
+}
+
+/** The leaderboard for a page that already follows the match. */
+export function useMatchLeaderboard(matchId: string, live: LiveMatchView, myPicks: MyPicks): LeaderboardView {
+  const { openOver } = live;
+  return useLeaderboard(matchId, {
+    broadcast: live.leaderboardEntries,
+    connection: live.connection,
+    round: live.round,
+    openOverKey: openOver && `${openOver.round}-${openOver.innings}-${openOver.over}`,
+    hasPickThisRound: myPicks.picks.some((p) => p.round === live.round),
+  });
 }

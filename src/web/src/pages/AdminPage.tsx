@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ChatMessage } from '../../../shared/chat.js';
 import { MatchPage } from '../components/MatchPage.js';
+import { PlainPage } from '../components/PlainPage.js';
 import { apiFetch, ApiError } from '../lib/api.js';
 import { useAuth } from '../lib/auth-context.js';
 import { useChatMessages, useChatRefresh } from '../lib/useChat.js';
@@ -39,21 +40,23 @@ export function AdminPage() {
 
   if (token && access === 'yes') return <AdminTools token={token} />;
   return (
-    <div className="mx-auto flex h-full max-w-[390px] flex-col items-center justify-center gap-3 p-6 text-center font-mukta text-ink">
-      <p role="status" className="m-0 text-[17px]">
-        {!token
-          ? 'Log in as an admin to open this page.'
-          : { checking: 'Checking…', no: 'Only admins can open this page.', error: 'Could not check your login. Try again.', yes: '' }[access]}
-      </p>
-      {!token && (
-        <Link to="/login" state={{ from: '/admin' }} className="font-semibold text-peacock">
-          Log in
+    <PlainPage>
+      <div className="mx-auto flex max-w-[390px] flex-1 flex-col items-center justify-center gap-3 p-6 text-center font-mukta text-ink">
+        <p role="status" className="m-0 text-[17px]">
+          {!token
+            ? 'Log in as an admin to open this page.'
+            : { checking: 'Checking…', no: 'Only admins can open this page.', error: 'Could not check your login. Try again.', yes: '' }[access]}
+        </p>
+        {!token && (
+          <Link to="/login" state={{ from: '/admin' }} className="font-semibold text-peacock">
+            Log in
+          </Link>
+        )}
+        <Link to="/" className="font-semibold text-peacock">
+          Back to live
         </Link>
-      )}
-      <Link to="/" className="font-semibold text-peacock">
-        Back to live
-      </Link>
-    </div>
+      </div>
+    </PlainPage>
   );
 }
 
@@ -92,7 +95,7 @@ function AdminTools({ token }: { token: string }) {
 
   const button = 'min-h-11 rounded-btn border-0 px-4 font-semibold disabled:opacity-50';
   return (
-    <MatchPage title="Admin" live={live}>
+    <MatchPage title="Admin" live={live} wide>
       <p aria-live="polite" className={`m-0 min-h-[30px] flex-none px-5 pt-2 font-semibold ${note?.bad ? 'text-wicket' : 'text-peacock'}`}>
         {note?.text}
       </p>
