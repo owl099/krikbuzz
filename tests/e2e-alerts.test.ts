@@ -188,7 +188,7 @@ describe('alerts, with a real browser', () => {
   }, 30_000);
 
   it('says so when notifications are blocked, not allowed yet, or the push service is down', async () => {
-    for (const [answer, text] of [['denied', 'Notifications are blocked for this site'], ['default', 'Alerts need your permission'], ['refused', 'Couldn’t reach the alert service']] as const) {
+    for (const [answer, text] of [['denied', 'Notifications are blocked for this site'], ['default', 'Alerts need your permission'], ['refused', 'Your browser couldn’t sign up with its alert service']] as const) {
       const { page, context } = await open({ answer });
       await alertMe(page).click();
       await page.getByRole('button', { name: 'Turn on alerts' }).click();
@@ -198,6 +198,60 @@ describe('alerts, with a real browser', () => {
       await context.close();
     }
   }, 45_000);
+
+  it('names the step that failed, with a code, and never shows the push address, keys or token', async () => {
+    const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
+    const secret = 'https://fcm.googleapis.com/fcm/send/e2e';
+    const cases: [string, string, string, (page: Page) => Promise<unknown>][] = [
+      ['SW', 'SW-SecurityError', 'Couldn’t start the background script', (page) => page.evaluate((s) => void (ServiceWorkerContainer.prototype.register = async () => Promise.reject(new DOMException(s, 'SecurityError'))), secret)],
+      ['PUSH', 'PUSH-AbortError', 'Your browser couldn’t sign up', (page) => page.evaluate((s) => void (PushManager.prototype.subscribe = async () => ((window as any).tries = ((window as any).tries ?? 0) + 1, Promise.reject(new DOMException(s, 'AbortError')))), secret)],
+      ['SAVE', 'SAVE-500', 'we couldn’t save your alerts on our server', (page) => page.route('**/api/matches/*/alerts', (r) => r.fulfill({ status: 500, json: { error: secret } }))],
+      ['SAVE', 'SAVE-TypeError', 'we couldn’t save your alerts on our server', (page) => page.route('**/api/matches/*/alerts', (r) => r.abort())],
+      ['SAVE', 'SAVE-409', 'Alerts are already on for 5', (page) => page.route('**/api/matches/*/alerts', (r) => r.fulfill({ status: 409, json: { error: 'Alerts are already on for 5 of your devices. Turn one off first.' } }))],
+    ];
+    for (const [step, code, text, breakIt] of cases) {
+      const { page, context } = await open({ width: 320, userAgent: ANDROID });
+      await breakIt(page);
+      await alertMe(page).click();
+      await page.getByRole('button', { name: 'Turn on alerts' }).click();
+      await page.getByRole('alert').filter({ hasText: text }).waitFor();
+      const dialog = page.getByRole('dialog');
+      const words = await dialog.innerText();
+      expect(words).toContain(`Code: ${code}`);
+      for (const tip of ['mobile data', 'Private DNS', 'VPN', 'ad blocker', 'Update Chrome and Google Play services']) expect(words.includes(tip)).toBe(step === 'PUSH');
+      for (const hidden of ['fcm', 'http', 'BwcH', keys.publicKey, fan.token]) expect(words).not.toContain(hidden);
+      if (step === 'PUSH') expect(await page.evaluate(() => (window as any).tries)).toBe(2);
+      expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await page.getByRole('button', { name: 'Turn on alerts' }).isEnabled()).toBe(true);
+      expect(await saved()).toHaveLength(0);
+      await context.close();
+    }
+  }, 60_000);
+
+  it('if the browser’s sign-up fails once, removes the old one and tries again by itself', async () => {
+    const { page, context } = await open();
+    await page.evaluate(() => {
+      const w = window as any;
+      const [real, find] = [PushManager.prototype.subscribe, PushManager.prototype.getSubscription];
+      w.steps = [];
+      // What Chrome can leave behind: a sign-up that only shows once a new one has failed.
+      PushManager.prototype.subscribe = async function () {
+        w.steps.push('fails');
+        PushManager.prototype.getSubscription = async () => ({ unsubscribe: async () => (w.steps.push('old removed'), (PushManager.prototype.getSubscription = find), true) }) as any;
+        PushManager.prototype.subscribe = function (options) {
+          w.steps.push('again');
+          return real.call(this, options);
+        };
+        throw new DOMException('Registration failed - push service error', 'AbortError');
+      };
+    });
+    await alertMe(page).click();
+    await page.getByRole('button', { name: 'Turn on alerts' }).click();
+    await alertsOn(page).waitFor();
+    expect(await page.evaluate(() => (window as any).steps)).toEqual(['fails', 'old removed', 'again']);
+    expect(await saved()).toHaveLength(1);
+    await context.close();
+  }, 30_000);
 
   it('stops waiting after 10 seconds and offers Try again; the first try then can’t undo the second', async () => {
     const { page, context } = await open();

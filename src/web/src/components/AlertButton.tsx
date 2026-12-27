@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AlertChoices, SavedAlerts } from '../../../shared/alerts.js';
 import { ApiError } from '../lib/api.js';
 import { useAuth } from '../lib/auth-context.js';
-import { alertsProblem, getPublicKey, getSavedAlerts, turnOffAlerts, turnOnAlerts, type AlertsProblem } from '../lib/push.js';
+import { AlertError, alertsProblem, getPublicKey, getSavedAlerts, turnOffAlerts, turnOnAlerts, type AlertsProblem, type AlertStep } from '../lib/push.js';
 
 const TOO_LONG_MS = 10_000;
 
@@ -50,12 +50,38 @@ const PROBLEMS: Record<Exclude<AlertsProblem, null>, string> = {
   blocked: 'Notifications are blocked for this site. Allow them in your browser’s site settings (on an iPhone: Settings, then Notifications), then come back and try again.',
 };
 
+const TOO_LONG: Record<AlertStep, string> = {
+  SW: 'This is taking too long: the background script that shows alerts hasn’t started. Reload the page and try again.',
+  PUSH: 'This is taking too long: your browser’s alert service hasn’t answered.',
+  SAVE: 'This is taking too long: our server hasn’t saved your alerts yet. Check your connection and try again.',
+};
+
+function PushTips() {
+  return (
+    <>
+      <p className="m-0 mt-1.5">Something may be blocking it. Try these, then try again:</p>
+      <ul className="m-0 mt-1 list-disc pl-5">
+        <li>Use mobile data instead of Wi-Fi.</li>
+        <li>Turn off Private DNS, any VPN and any ad blocker.</li>
+        <li>{/Android/.test(navigator.userAgent) ? 'Update Chrome and Google Play services.' : 'Update your browser.'}</li>
+      </ul>
+    </>
+  );
+}
+
+interface Failure {
+  text: string;
+  /** Which step it was, and what the browser or server called it. */
+  code?: string;
+  step?: AlertStep;
+}
+
 function AlertDialog(props: { matchId: string; token: string; publicKey: string; on: SavedAlerts | null; onChange: (saved: SavedAlerts | null) => void; onClose: () => void }) {
   const { matchId, token, publicKey, on, onChange, onClose } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const [choices, setChoices] = useState<AlertChoices>(on ? { wickets: on.wickets, sixes: on.sixes } : { wickets: true, sixes: false });
   const [problem, setProblem] = useState(alertsProblem);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const lastTry = useRef(0);
@@ -71,28 +97,35 @@ function AlertDialog(props: { matchId: string; token: string; publicKey: string;
   }, []);
 
   /** The browser gives no way to stop a slow try, so it's left running: if it gets there after all, that counts, unless a newer try has begun. */
-  async function run(tooLong: string, work: (stillWanted: () => boolean) => Promise<SavedAlerts | null>) {
+  async function run(tooLong: string, work: (stillWanted: () => boolean, onStep: (step: AlertStep) => void) => Promise<SavedAlerts | null>) {
     const thisTry = ++lastTry.current;
     const isLatest = () => lastTry.current === thisTry;
     setBusy(true);
     setSlow(false);
     setError(null);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setBusy(false);
-      setSlow(true);
-      setError(tooLong);
-    }, TOO_LONG_MS);
+    // Each step gets its own 10 seconds, so the message can name the one that's stuck.
+    const wait = (step?: AlertStep) => {
+      if (!isLatest()) return;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        setBusy(false);
+        setSlow(true);
+        setError(step ? { text: TOO_LONG[step], code: `${step}-Slow`, step } : { text: tooLong });
+      }, TOO_LONG_MS);
+    };
+    wait();
     try {
-      const saved = await work(isLatest);
+      const saved = await work(isLatest, wait);
       if (!isLatest()) return;
       onChange(saved);
       onClose();
     } catch (err) {
       if (!isLatest()) return;
       setSlow(false);
-      if (err instanceof ApiError) setError(err.status === 401 ? 'Your login has ended. Log in again to change alerts.' : err.message);
-      else setError(alertsProblem() === 'blocked' ? null : 'Couldn’t reach the alert service. Check your connection and try again.');
+      if (alertsProblem() === 'blocked') setError(null);
+      else if (err instanceof AlertError) setError({ text: err.message, code: err.code, step: err.step });
+      else if (err instanceof ApiError) setError({ text: err.status === 401 ? 'Your login has ended. Log in again to change alerts.' : err.message });
+      else setError({ text: 'Couldn’t turn alerts off. Check your connection and try again.' });
     } finally {
       if (isLatest()) {
         clearTimeout(timer.current);
@@ -103,12 +136,12 @@ function AlertDialog(props: { matchId: string; token: string; publicKey: string;
   }
 
   function save() {
-    void run('This is taking too long. If your browser is asking about notifications, choose Allow. Otherwise check your connection and try again.', async (stillWanted) => {
+    void run('This is taking too long. If your browser is asking about notifications, choose Allow. Otherwise check your connection and try again.', async (stillWanted, onStep) => {
       // Asked first, straight from the tap: Safari refuses otherwise.
       const permission = await Notification.requestPermission();
       if (permission === 'default') throw new ApiError(0, 'Alerts need your permission. Tap the button again and choose Allow.');
       if (permission === 'denied') throw new Error('blocked');
-      return turnOnAlerts(matchId, token, publicKey, choices, stillWanted);
+      return turnOnAlerts(matchId, token, publicKey, choices, stillWanted, onStep);
     });
   }
 
@@ -153,9 +186,11 @@ function AlertDialog(props: { matchId: string; token: string; publicKey: string;
               {row('sixes', 'Sixes')}
             </div>
             {error && (
-              <p role="alert" className="m-0 font-semibold text-wicket">
-                {error}
-              </p>
+              <div role="alert">
+                <p className="m-0 font-semibold text-wicket">{error.text}</p>
+                {error.step === 'PUSH' && <PushTips />}
+                {error.code && <p className="m-0 mt-1.5 text-[14px] text-muted">Code: {error.code}</p>}
+              </div>
             )}
             <button type="button" onClick={save} disabled={busy || !(choices.wickets || choices.sixes)} className="min-h-11 rounded-btn border-0 bg-champagne font-khand text-[20px] font-bold text-ink disabled:opacity-50">
               {busy ? 'One moment…' : slow ? 'Try again' : on ? 'Save' : 'Turn on alerts'}

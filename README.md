@@ -117,8 +117,10 @@ microphone button.
 
 Fans who are logged in can tap "Alert me" on Live to get a notification for
 wickets, sixes or both, even when the app is closed. Alerts are for the current
-match only and can be turned off at any time. If turning them on takes over 10
-seconds, the page says so and offers to try again.
+match only and can be turned off at any time. If turning them on fails, or one
+step takes over 10 seconds, the page says which step it was, with a short code:
+`SW` (the background script), `PUSH` (the browser's own sign-up, tried twice) or
+`SAVE` (our server), such as `PUSH-AbortError`.
 
 They use standard Web Push: a service worker, the `web-push` package and a table
 of subscriptions. The server only sends to the known push services (Google,
