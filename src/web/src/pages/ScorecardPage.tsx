@@ -4,8 +4,10 @@ import { deriveInningsTabs, type InningsTab } from '../../../shared/inningsTabs.
 import { computeScorecard } from '../../../shared/scorecard.js';
 import { deriveInningsScorecard } from '../../../shared/scorecardDetail.js';
 import type { BallMessage } from '../../../shared/types.js';
+import { Commentary } from '../components/Commentary.js';
 import { MatchPage } from '../components/MatchPage.js';
 import { shortTeamName } from '../lib/format.js';
+import { useIsLaptop } from '../lib/useIsLaptop.js';
 import { useLiveMatch } from '../lib/useLiveMatch.js';
 
 const MATCH_ID = 'demo';
@@ -29,6 +31,7 @@ function TableHead({ columns }: { columns: [string, string, string, string] }) {
 }
 
 function InningsCard({ tab }: { tab: InningsTab<BallMessage> }) {
+  const isLaptop = useIsLaptop();
   const card = deriveInningsScorecard(tab.balls, tab.battingTeam.battingOrder, tab.bowlingTeam.bowlers);
   const batted = card.batting.filter((row) => row.status.kind !== 'yet_to_bat');
   const yetToBat = card.batting.filter((row) => row.status.kind === 'yet_to_bat').map((row) => row.name);
@@ -36,7 +39,7 @@ function InningsCard({ tab }: { tab: InningsTab<BallMessage> }) {
 
   return (
     <>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
         <table className={tableClass}>
           <TableHead columns={['Batting', 'R', 'B', 'SR']} />
           <tbody>
@@ -82,21 +85,24 @@ function InningsCard({ tab }: { tab: InningsTab<BallMessage> }) {
         )}
       </div>
 
-      <table className={tableClass}>
-        <TableHead columns={['Bowling', 'O', 'R', 'W']} />
-        <tbody>
-          {card.bowling.map((row) => (
-            <tr key={row.name}>
-              <th scope="row" className={`${CELL} text-left font-semibold`}>
-                {row.name}
-              </th>
-              <td className={`${NUM} font-bold`}>{row.oversDisplay.replace(/\.0$/, '')}</td>
-              <td className={NUM}>{row.runsConceded}</td>
-              <td className={NUM}>{row.wickets}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:border-0 lg:border-l lg:border-solid lg:border-line">
+        <table className={`${tableClass} lg:ml-6 lg:w-[calc(100%-24px)] lg:flex-none`}>
+          <TableHead columns={['Bowling', 'O', 'R', 'W']} />
+          <tbody>
+            {card.bowling.map((row) => (
+              <tr key={row.name}>
+                <th scope="row" className={`${CELL} text-left font-semibold`}>
+                  {row.name}
+                </th>
+                <td className={`${NUM} font-bold`}>{row.oversDisplay.replace(/\.0$/, '')}</td>
+                <td className={NUM}>{row.runsConceded}</td>
+                <td className={NUM}>{row.wickets}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {isLaptop && <Commentary balls={tab.balls} />}
+      </div>
     </>
   );
 }
@@ -119,9 +125,9 @@ export function ScorecardPage() {
   const selected = tabs[(chosen && chosen.round === shownRound ? chosen.innings : latest) - 1]!;
 
   return (
-    <MatchPage title="Scorecard" live={live}>
-      <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-3.5 pt-3">
-        <div role="tablist" aria-label="Innings" className="grid flex-none grid-cols-2 gap-1 rounded-btn bg-soft p-1">
+    <MatchPage title="Scorecard" live={live} wide>
+      <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-3.5 pt-3 lg:overflow-hidden lg:pb-0">
+        <div role="tablist" aria-label="Innings" className="grid flex-none grid-cols-2 gap-1 rounded-btn bg-soft p-1 lg:w-[420px]">
           {tabs.map((tab) => {
             const isSelected = tab === selected;
             return (
@@ -141,7 +147,7 @@ export function ScorecardPage() {
           })}
         </div>
 
-        <div role="tabpanel" id="innings-panel" aria-labelledby={`innings-tab-${selected.innings}`} className={`flex flex-col gap-3 ${selected.balls.length > 0 ? 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-8' : ''}`}>
+        <div role="tabpanel" id="innings-panel" aria-labelledby={`innings-tab-${selected.innings}`} className={`flex flex-col gap-3 ${selected.balls.length > 0 ? 'lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] lg:gap-6' : ''}`}>
           {selected.balls.length > 0 ? (
             <InningsCard tab={selected} />
           ) : (

@@ -1,5 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { CricketBall } from '../components/CricketBall.js';
+import { HeaderPill, PILL } from '../components/HeaderPill.js';
+import { LaptopPage } from '../components/LaptopPage.js';
+import { useIsLaptop } from '../lib/useIsLaptop.js';
 import { useAuth } from '../lib/auth-context.js';
 import { apiFetch, ApiError } from '../lib/api.js';
 
@@ -18,6 +22,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const { login } = useAuth();
+  const isLaptop = useIsLaptop();
   const navigate = useNavigate();
   const { from, chosen } = (useLocation().state as { from?: string; chosen?: boolean } | null) ?? {};
 
@@ -39,30 +44,21 @@ export function LoginPage() {
     }
   }
 
-  return (
+  const page = (
     <div
-      className="mx-auto flex h-full max-w-[390px] lg:max-w-[480px] flex-col overflow-hidden font-mukta text-[15px] leading-[1.4] text-white"
+      className="mx-auto flex h-full w-full max-w-[390px] flex-col overflow-hidden font-mukta text-[15px] leading-[1.4] text-white lg:grid lg:min-h-0 lg:max-w-none lg:flex-1 lg:grid-cols-[minmax(0,1fr)_460px] lg:grid-rows-[1fr_auto] lg:rounded-panel"
       style={{ background: 'linear-gradient(165deg, #052630 0%, #0F5C69 85%)' }}
     >
-      <header className="relative h-[330px] flex-none overflow-hidden">
-        <svg aria-hidden="true" width="430" height="430" viewBox="0 0 300 300" className="absolute left-[60px] top-[-120px]">
-          <defs>
-            <linearGradient id="ball-grad" x1="0.15" y1="0.1" x2="0.85" y2="0.9">
-              <stop offset="0" stopColor="#B8384A" />
-              <stop offset="1" stopColor="#4E0F20" />
-            </linearGradient>
-          </defs>
-          <circle cx="150" cy="150" r="150" fill="url(#ball-grad)" />
-          <path d="M88 14C140 90 140 210 88 286" fill="none" stroke="#E08A94" strokeWidth="2" />
-          <path
-            d="M78 18C130 92 130 208 78 282M98 10C150 88 150 212 98 290"
-            fill="none"
-            stroke="#F3D9DD"
-            strokeWidth="7"
-            strokeDasharray="2.5 8"
-            opacity="0.75"
-          />
-        </svg>
+      <header className="relative h-[330px] flex-none lg:h-auto lg:min-h-[330px]">
+        <CricketBall size={430} className="left-[60px] top-[-120px] lg:left-auto lg:right-10" />
+        {!isLaptop && (
+          <div className="relative z-10 flex items-center justify-between px-5 pt-3">
+            <Link to="/" className={`${PILL} bg-peacock-deep text-white no-underline`}>
+              Back to live
+            </Link>
+            <HeaderPill guestLink={false} />
+          </div>
+        )}
         <h1 className="absolute bottom-5 left-6 m-0 font-khand text-[64px] font-bold leading-[0.88]">
           Krikbuzz
           <br />
@@ -70,11 +66,11 @@ export function LoginPage() {
         </h1>
       </header>
 
-      <p className="mx-6 mb-[22px] flex-none text-[18px] leading-[1.35]">
+      <p className="mx-6 mb-[22px] flex-none text-[18px] lg:col-start-1 leading-[1.35]">
         Every ball in under a second. Call the next over before it&rsquo;s bowled.
       </p>
 
-      <main className="flex flex-1 flex-col gap-3.5 rounded-t-panel bg-white px-6 py-5 text-ink">
+      <main className="flex flex-1 flex-col gap-3.5 rounded-t-panel bg-white px-6 py-5 text-ink lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-center lg:overflow-y-auto lg:rounded-none lg:px-10">
         <div className="grid grid-cols-2 gap-1 rounded-btn bg-soft p-1" role="tablist" aria-label="Sign up or log in">
           {(['signup', 'login'] as const).map((m) => (
             <button
@@ -156,4 +152,5 @@ export function LoginPage() {
       </main>
     </div>
   );
+  return isLaptop ? <LaptopPage guestLink={false}>{page}</LaptopPage> : page;
 }

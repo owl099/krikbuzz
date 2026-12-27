@@ -3,7 +3,11 @@ import { Link, useLocation } from 'react-router-dom';
 import { turnOffAlerts } from '../lib/push.js';
 import { useAuth } from '../lib/auth-context.js';
 
-export function HeaderPill() {
+/** Small to look at, but tall enough to tap. */
+export const PILL = "relative flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 font-mukta text-[14px] font-semibold after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']";
+
+/** `guestLink` is false only on the login page itself. */
+export function HeaderPill({ guestLink = true }: { guestLink?: boolean }) {
   const { auth, logout } = useAuth();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -33,12 +37,13 @@ export function HeaderPill() {
   }, [open]);
 
   if (!auth) {
+    if (!guestLink) return null;
     return (
       <Link
         to="/login"
         // Their own choice, not a page that needed a login.
         state={{ from: pathname, chosen: true }}
-        className="relative flex items-center gap-1.5 rounded-full bg-peacock-deep px-3 py-1 font-mukta text-[14px] font-semibold text-white no-underline"
+        className={`${PILL} bg-peacock-deep text-white no-underline`}
       >
         Log in
       </Link>
@@ -54,10 +59,10 @@ export function HeaderPill() {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 rounded-full border-0 bg-peacock-deep px-3 py-1 font-mukta text-[14px] font-semibold text-white"
+        className={`${PILL} border-0 bg-peacock-deep text-white`}
       >
-        {isAdmin ? <span className="max-w-[64px] truncate">{auth.user.name}</span> : auth.user.name}
-        {isAdmin && <span aria-hidden="true">▾</span>}
+        <span className={`truncate ${isAdmin ? 'max-w-[64px]' : 'max-w-[110px]'} lg:max-w-[160px]`}>{auth.user.name}</span>
+        <span aria-hidden="true">▾</span>
       </button>
       {open && (
         <div
@@ -86,7 +91,7 @@ export function HeaderPill() {
   // Only the way in: the server checks the role again on every admin request.
   return (
     <div className="flex items-center gap-2">
-      <Link to="/admin" className="relative rounded-full bg-champagne px-3 py-1 font-mukta text-[14px] font-semibold text-ink no-underline">
+      <Link to="/admin" className={`${PILL} bg-champagne text-ink no-underline`}>
         Admin
       </Link>
       {menu}

@@ -8,18 +8,24 @@ import type { MyPicks } from '../lib/useMyPicks.js';
 import { clearPendingPick, readPendingPick, savePendingPick } from '../lib/pendingPick.js';
 
 const BUCKETS: Bucket[] = ['0-5', '6-10', '11+'];
+const RULE = 'Right range 10 points, next to it 3.';
 
 export function PredictWidget({
   matchId,
   openOver,
   myPicks,
   large = false,
+  compact = false,
+  className = '',
 }: {
   matchId: string;
   openOver: OpenOver | null;
   myPicks: MyPicks;
   /** The Predict screen's bigger version of the same panel. */
   large?: boolean;
+  /** Live on a phone: the ranges stay hidden until asked for, and again once one is saved, to leave room for the balls. */
+  compact?: boolean;
+  className?: string;
 }) {
   const { auth } = useAuth();
   const navigate = useNavigate();
@@ -27,6 +33,9 @@ export function PredictWidget({
   const [selected, setSelected] = useState<Bucket | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const [askedToChoose, setAskedToChoose] = useState(false);
+  const rangesRef = useRef<HTMLDivElement>(null);
   const retriedRef = useRef(false);
   const prevOpenOverKeyRef = useRef<string | null>(null);
 
@@ -37,6 +46,7 @@ export function PredictWidget({
       prevOpenOverKeyRef.current = openOverKey;
       setSelected(null);
       setErrorMessage(null);
+      setAskedToChoose(false);
     }
   }, [openOverKey]);
 
@@ -55,6 +65,7 @@ export function PredictWidget({
         token: auth.token,
         body: { innings: openOver.innings, over: openOver.over, bucket },
       });
+      setOpened(false);
       myPicks.addSaved({ round: openOver.round, innings: openOver.innings, over: openOver.over, bucket, points: null, actualRuns: null });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -85,55 +96,80 @@ export function PredictWidget({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth, openOver, matchId]);
 
+  // "Choose a range" takes the fan to the ranges, which may only just have appeared.
+  useEffect(() => {
+    if (askedToChoose) rangesRef.current?.querySelector('button')?.focus();
+  }, [askedToChoose]);
+
   if (!openOver) return null;
 
   const savedPick = myPicks.picks.find((p) => p.round === openOver.round && p.innings === openOver.innings && p.over === openOver.over) ?? null;
   const displayBucket = savedPick?.bucket ?? selected;
+  const showRanges = !compact || (!savedPick && (opened || selected !== null));
+  const small = large ? 'text-[15px] max-[359px]:text-[14px]' : 'text-[14px]';
+
+  function tapButton() {
+    if (saving) return;
+    if (selected) void submitPick(selected);
+    else if (!auth) navigate('/login', { state: { from: pathname } });
+    else {
+      setOpened(true);
+      setAskedToChoose(true);
+      rangesRef.current?.querySelector('button')?.focus();
+    }
+  }
 
   return (
-    <section aria-label="Predict the next over" className={`flex-none bg-champagne font-mukta ${large ? 'rounded-[16px] px-4 pb-4 pt-3.5' : 'mx-4 rounded-panel px-3.5 pb-3.5 pt-3'}`}>
-      <div className="flex items-baseline justify-between">
-        <h2 className={`m-0 font-khand font-bold leading-[1.1] text-ink ${large ? 'text-[28px]' : 'text-[23px]'}`}>Runs in over {openOver.over}?</h2>
-        <span className={`font-semibold text-ink ${large ? 'text-[15px]' : 'text-[14px]'}`}>
+    <section aria-label="Predict the next over" className={`flex-none bg-champagne font-mukta text-ink ${large ? 'rounded-[16px] px-4 pb-4 pt-3.5' : compact ? 'rounded-panel px-3.5 py-2.5' : 'rounded-panel px-3.5 pb-3.5 pt-3'} ${className}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className={`m-0 font-khand font-bold leading-[1.1] ${large ? 'text-[28px] max-[359px]:text-[24px]' : 'text-[23px]'}`}>
+          {compact && savedPick ? `Over ${openOver.over}: ${bucketLabel(savedPick.bucket)} saved` : `Runs in over ${openOver.over}?`}
+        </h2>
+        <span className={`whitespace-nowrap font-semibold ${small}`}>
           {openOver.ballsToLock > 0 ? `Locks in ${pluralize(openOver.ballsToLock, 'ball')}` : 'Locking…'}
         </span>
       </div>
+      {!compact && <p className={`m-0 mt-0.5 ${small}`}>{RULE}</p>}
 
-      <div className={`grid grid-cols-3 gap-2 ${large ? 'mt-2.5' : 'mt-2'}`}>
-        {BUCKETS.map((bucket) => (
-          <button
-            key={bucket}
-            type="button"
-            aria-pressed={displayBucket === bucket}
-            disabled={!!savedPick}
-            onClick={() => setSelected(bucket)}
-            className={`border-2 border-ink font-khand font-bold leading-none ${large ? 'h-14 rounded-btn text-[27px]' : 'h-12 rounded-input text-[23px]'} ${
-              displayBucket === bucket ? 'bg-ink text-white' : 'bg-transparent text-ink'
-            }`}
-          >
-            {bucketLabel(bucket)}
-          </button>
-        ))}
-      </div>
+      {showRanges && (
+        <div ref={rangesRef} role="group" aria-label="Ranges" className="mt-2 grid grid-cols-3 gap-2">
+          {BUCKETS.map((bucket) => (
+            <button
+              key={bucket}
+              type="button"
+              aria-pressed={displayBucket === bucket}
+              disabled={!!savedPick}
+              onClick={() => setSelected(bucket)}
+              className={`border-2 border-ink font-khand font-bold leading-none ${large ? 'h-14 rounded-btn text-[27px]' : compact ? 'h-11 rounded-input text-[23px]' : 'h-12 rounded-input text-[23px]'} ${
+                displayBucket === bucket ? 'bg-ink text-white' : 'bg-transparent text-ink'
+              }`}
+            >
+              {bucketLabel(bucket)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {!savedPick && (
-        <button
-          type="button"
-          disabled={!selected || saving}
-          onClick={() => selected && submitPick(selected)}
-          className="mt-2.5 h-11 w-full rounded-btn border-0 bg-ink font-mukta text-[15px] font-bold text-white disabled:opacity-50"
-        >
-          {saving ? 'Saving…' : 'Save pick'}
-        </button>
+        <div className={compact ? 'mt-1.5 flex items-center justify-between gap-3' : 'mt-2.5'}>
+          {compact && <p className="m-0 text-[14px] leading-[1.3] [text-wrap:balance]">{RULE}</p>}
+          <button
+            type="button"
+            onClick={tapButton}
+            className={`h-11 rounded-btn border-0 bg-ink px-4 font-mukta text-[15px] font-bold text-white ${compact ? 'flex-none' : 'w-full'}`}
+          >
+            {saving ? 'Saving…' : !auth ? 'Log in to play' : selected ? 'Save pick' : 'Choose a range'}
+          </button>
+        </div>
       )}
 
       {errorMessage && (
-        <p role="alert" className="mt-2 font-mukta text-[14px] font-semibold text-wicket">
+        <p role="alert" className="m-0 mt-2 text-[14px] font-semibold text-wicket">
           {errorMessage}
         </p>
       )}
-      <p aria-live="polite" className={`m-0 font-semibold text-ink ${savedPick ? (large ? 'mt-2.5 text-[15px]' : 'mt-2 text-[14px]') : ''}`}>
-        {savedPick && `${bucketLabel(savedPick.bucket)} saved. 10 points if right, 3 if one bucket out.`}
+      <p aria-live="polite" className={`m-0 font-semibold empty:hidden ${small} ${compact ? '' : 'mt-2'} ${compact && savedPick ? 'sr-only' : ''}`}>
+        {savedPick ? `${bucketLabel(savedPick.bucket)} saved for over ${openOver.over}.` : askedToChoose && !selected ? 'Tap 0–5, 6–10 or 11+.' : ''}
       </p>
     </section>
   );

@@ -40,11 +40,14 @@ innings summaries are ready-made, and Ask the match answers the common questions
 - **Predictions.** An over locks the moment any ball of it is bowled, wides
   included. Points are given once, in the same transaction as the over's last ball.
 - **Chat.** A word list checks every message, then an AI model on Groq.
-- **Admins.** The Admin page (the button at the top of Live and Matches) shows whether the match
+- **Admins.** The Admin page (the button at the top of every page, for admins) shows whether the match
   is running, bowls an extra ball and deletes chat messages. The server checks the
   role on every request, so a fan gets a 403 whatever their browser says. The
   demo match starts by itself with the server.
-- **Screens.** Built for phones, with a simple two-column layout on laptops.
+- **Screens.** Phones have tabs at the bottom. From 1024 px wide there's a bar at the top
+  instead, with the score always in view, and Live shows the scorecard, the commentary
+  (all balls, wickets or boundaries) and predictions, leaderboard and chat side by side.
+  Each page uses one WebSocket.
 
 ## Commentary
 
@@ -70,7 +73,8 @@ most from the last three overs, the biggest over, the best partnership and a
 spell of quick wickets. Our code picks them and works out every number. Gemini
 only words the three sentences, in one request, and each must pass the same
 kind of checks as the commentary; one that's refused, late or missing is
-replaced by a ready-made sentence. The page says which it was.
+replaced by a ready-made sentence. The page says which it was. After a match it
+also shows both teams' scores and who won.
 
 It starts after the last ball has been sent, so it never delays one. It is saved
 once per innings, then sent to everyone; pages also load it on opening, after a
@@ -113,7 +117,8 @@ microphone button.
 
 Fans who are logged in can tap "Alert me" on Live to get a notification for
 wickets, sixes or both, even when the app is closed. Alerts are for the current
-match only and can be turned off at any time.
+match only and can be turned off at any time. If turning them on takes over 10
+seconds, the page says so and offers to try again.
 
 They use standard Web Push: a service worker, the `web-push` package and a table
 of subscriptions. The server only sends to the known push services (Google,

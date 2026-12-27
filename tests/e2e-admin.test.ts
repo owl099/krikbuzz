@@ -96,7 +96,7 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
     for (const role of ['fan', 'admin']) {
       const page = await open('/admin', { ...fan, user: { ...fan.user, role } });
       await page.getByText('Only admins can open this page.').waitFor();
-      expect(await page.getByRole('button').count()).toBe(0);
+      expect(await page.getByRole('button', { name: /bowl|delete/i }).count()).toBe(0);
       await page.close();
     }
     const live = await open('/', fan);
@@ -146,7 +146,7 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
         if (path === '/') parts.push(page.getByRole('link', { name: 'Matches', exact: true }), page.locator('header [role="status"]'), page.locator('header h1'));
         else parts.push(page.getByRole('heading', { name: 'Matches', exact: true }));
         if (path === '/' && blocked) await page.getByText('Updating every few seconds').waitFor({ timeout: 15_000 });
-        await parts[0]!.waitFor();
+        for (const part of parts) await part.waitFor(); // the loading screen has some of them already
         const boxes = await Promise.all(parts.map(async (p) => (await p.boundingBox())!));
         for (const [i, a] of boxes.entries()) {
           expect(a.x).toBeGreaterThanOrEqual(0);
@@ -158,6 +158,22 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
       await page.close();
     }
   }, 60_000);
+
+  it.each([320, 1366])('at %i px every page has Log in or the name menu, and the menu opens in full', async (width) => {
+    for (const path of ['/', '/card', '/predict', '/chat', '/ask', '/matches', '/summary', '/admin']) {
+      const guest = await open(path, null, width);
+      await guest.getByRole('link', { name: 'Log in', exact: true }).first().waitFor();
+      await guest.close();
+      const page = await open(path, admin, width);
+      await page.locator('button[aria-haspopup="menu"]').click();
+      const item = page.getByRole('menuitem', { name: 'Log out' });
+      await item.click({ trial: true }); // fails if anything covers it
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      await page.close();
+    }
+  }, 40_000);
 
   it('after logging in, an admin lands on Admin, unless another page sent them; a fan goes back', async () => {
     async function logIn(page: Page, email: string) {
@@ -187,6 +203,7 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
   it('the matches list shows the score and opens the match', async () => {
     const page = await open('/matches', null);
     await page.getByRole('heading', { name: 'Jaipur v Kochi Tides' }).waitFor();
+    await page.getByRole('navigation').getByRole('link', { name: 'Predict' }).waitFor(); // the phone menu is here too
     const { score } = (await app.inject('/api/matches')).json().matches[0];
     await page.getByText(`${score.runs}/${score.wickets}`, { exact: true }).waitFor();
     await page.getByText('Open match centre').click();
@@ -196,12 +213,60 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
     await page.close();
   }, 30_000);
 
-  it('puts the balls beside the score on a laptop, below it on a phone, and nothing sticks out sideways', async () => {
+  it('on a laptop: tabs in the top bar, a score that stays, and filters, chat and the top 5 on Live', async () => {
+    while (!(await db.select().from(balls)).some((b) => b.batterRuns === 4 || b.batterRuns === 6)) await bowlNextBall({ db, hub, matchId: MATCH, config });
+    const saved = await db.select().from(balls);
+    const page = await open('/', fan, 1366);
+    const score = page.getByRole('region', { name: 'Score', exact: true });
+    const log = page.getByRole('log', { name: 'Ball by ball' });
+    await page.getByRole('button', { name: 'Boundaries' }).click();
+    await expect.poll(() => log.locator('article').count()).toBe(saved.filter((b) => b.batterRuns >= 4).length);
+    await page.getByRole('button', { name: 'Wickets' }).click();
+    await expect.poll(() => log.locator('article').count()).toBe(saved.filter((b) => b.isWicket).length);
+    await page.getByRole('button', { name: 'All', exact: true }).click();
+    await expect.poll(() => log.locator('article').count()).toBe(saved.length);
+    await page.getByRole('region', { name: 'Leaderboard' }).waitFor();
+    await page.getByRole('region', { name: 'Fan chat' }).getByText('third').waitFor();
+    await page.getByPlaceholder('Say something').fill('from the laptop');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('log', { name: 'Messages' }).getByText('from the laptop').waitFor();
+
+    const tabs = page.getByRole('navigation');
+    for (const [tab, path] of [['Scorecard', '/card'], ['Predict', '/predict'], ['Chat', '/chat'], ['Ask', '/ask'], ['Matches', '/matches'], ['Live', '/']] as const) {
+      await tabs.getByRole('link', { name: tab, exact: true }).click();
+      await page.waitForURL(`${base}${path}`);
+      await page.getByRole('button', { name: 'Fan', exact: true }).waitFor();
+      if (path !== '/matches') await score.getByText(/^\d+\/\d+$/).first().waitFor();
+    }
+    await page.close();
+  }, 30_000);
+
+  it.each([390, 1366])('at %i px no page ever has more than one WebSocket open', async (width) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    await page.addInitScript((auth) => localStorage.setItem('krikbuzz:auth', JSON.stringify(auth)), admin);
+    let now = 0;
+    let most = 0;
+    page.on('websocket', (ws) => {
+      if (!ws.url().includes('/ws?')) return; // not Vite's own
+      most = Math.max(most, ++now);
+      ws.on('close', () => now--);
+    });
+    for (const path of ['/', '/card', '/predict', '/chat', '/ask', '/matches', '/summary', '/admin']) {
+      [now, most] = [0, 0];
+      await page.goto(`${base}${path}`, { waitUntil: 'load' });
+      await expect.poll(() => now, { timeout: 5_000 }).toBe(1);
+      await page.waitForTimeout(400);
+      expect([path, most]).toEqual([path, 1]);
+    }
+    await page.close();
+  }, 40_000);
+
+  it('puts Predict beside the balls on a laptop, above them on a phone, and nothing sticks out sideways', async () => {
     for (const [width, beside] of [[1366, true], [390, false]] as const) {
       const page = await open('/', null, width);
       const widget = (await page.getByRole('region', { name: 'Predict the next over' }).boundingBox())!;
       const log = (await page.getByRole('log', { name: 'Ball by ball' }).boundingBox())!;
-      expect(log.x > widget.x + widget.width - 1).toBe(beside);
+      expect(widget.x > log.x + log.width - 1).toBe(beside);
       if (!beside) expect(log.y).toBeGreaterThanOrEqual(widget.y + widget.height);
       for (const path of ['/', '/matches', '/card', '/predict', '/chat', '/ask', '/summary', '/login']) {
         await page.goto(`${base}${path}`, { waitUntil: 'load' });

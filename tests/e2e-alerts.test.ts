@@ -199,6 +199,31 @@ describe('alerts, with a real browser', () => {
     }
   }, 45_000);
 
+  it('stops waiting after 10 seconds and offers Try again; the first try then can’t undo the second', async () => {
+    const { page, context } = await open();
+    await page.evaluate(() => {
+      const w = window as any;
+      const real = PushManager.prototype.subscribe;
+      // The first try hangs until the test lets it go.
+      PushManager.prototype.subscribe = function (options) {
+        PushManager.prototype.subscribe = real;
+        return new Promise((resolve) => (w.letGo = () => resolve(real.call(this, options))));
+      };
+    });
+    await alertMe(page).click();
+    await page.getByRole('button', { name: 'Turn on alerts' }).click();
+    await page.getByRole('button', { name: 'One moment…' }).waitFor();
+    await page.getByRole('alert').filter({ hasText: 'This is taking too long' }).waitFor({ timeout: 12_000 });
+    expect(await page.getByText('One moment…').count()).toBe(0);
+    await page.getByLabel('Sixes').check();
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await alertsOn(page).waitFor();
+    await page.evaluate(() => (window as any).letGo());
+    await page.waitForTimeout(500);
+    expect(await saved()).toMatchObject([{ wickets: true, sixes: true }]);
+    await context.close();
+  }, 45_000);
+
   it('shows iPhone users how to add the app, and others that their browser can’t', async () => {
     const noPush = () => {
       delete (window as any).PushManager;

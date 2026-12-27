@@ -1,19 +1,53 @@
 import { Link } from 'react-router-dom';
+import { DEMO_MATCH_CONFIG } from '../../../shared/roster.js';
+import type { Highlight } from '../../../shared/summary.js';
+import { CricketBall } from '../components/CricketBall.js';
+import { HeaderPill, PILL } from '../components/HeaderPill.js';
+import { LaptopPage } from '../components/LaptopPage.js';
+import { PlainPage } from '../components/PlainPage.js';
+import { ScoreBar } from '../components/ScoreBar.js';
 import { ErrorState, LoadingState } from '../components/states.js';
 import { useInningsSummary } from '../lib/useInningsSummary.js';
-import { summaryHeading } from '../lib/summaryHeading.js';
+import { useMatchResult } from '../lib/useMatchResult.js';
+import { isLastMatch } from '../lib/summaryHeading.js';
+import { useIsLaptop } from '../lib/useIsLaptop.js';
 import { useLiveMatch } from '../lib/useLiveMatch.js';
 
 const MATCH_ID = 'demo';
 
+const { teamA, teamB } = DEMO_MATCH_CONFIG;
+const otherTeam = (team: string) => (team === teamA.name ? teamB.name : teamA.name);
+
+function TeamScore({ team, score, won }: { team: string; score: { runs: number; wickets: number; oversDisplay?: string }; won: boolean }) {
+  return (
+    <div className={`flex items-baseline justify-between gap-3 border-t border-[#3F7D88] py-2.5 ${won ? 'text-champagne' : ''}`}>
+      <dt className="text-[19px] font-semibold">{team}</dt>
+      <dd className="m-0 flex items-baseline gap-2.5 whitespace-nowrap font-khand">
+        {score.oversDisplay && <span className="text-[20px] font-semibold leading-none">{score.oversDisplay} ov</span>}
+        <span className="text-[48px] font-bold leading-none">
+          {score.runs}/{score.wickets}
+        </span>
+      </dd>
+    </div>
+  );
+}
+
+/** "From 19 balls faced" adds nothing under a sentence that says "off 19 balls". */
+function alreadySaid({ text, source }: Highlight): boolean {
+  const balls = /^From (\d+ balls?) faced$/.exec(source)?.[1];
+  return balls !== undefined && new RegExp(`\\boff ${balls}\\b`).test(text);
+}
+
 export function SummaryPage() {
   const live = useLiveMatch(MATCH_ID);
+  const isLaptop = useIsLaptop();
   const { summary, status } = useInningsSummary(MATCH_ID, live);
+  const result = useMatchResult(MATCH_ID, summary, live.allRoundBalls);
 
   // Until the match has loaded we can't tell whether this is about the last one.
   if (!summary || live.status === 'loading') {
     return (
-      <div className="mx-auto flex h-full max-w-[390px] lg:max-w-[720px] flex-col bg-white">
+      <PlainPage>
         {(status === 'loading' || (summary && live.status === 'loading')) && <LoadingState />}
         {status === 'error' && <ErrorState message="Could not load the innings summary." />}
         {status === 'ready' && !summary && (
@@ -25,7 +59,7 @@ export function SummaryPage() {
         <Link to="/" className="flex h-[52px] flex-none items-center justify-center font-mukta font-semibold text-peacock">
           Back to live
         </Link>
-      </div>
+      </PlainPage>
     );
   }
 
@@ -37,40 +71,42 @@ export function SummaryPage() {
         ? 'Written by AI, checked against the scorecard.'
         : 'Partly written by AI, checked against the scorecard.';
 
-  return (
+  const page = (
     <div
-      className="mx-auto flex h-full max-w-[390px] lg:max-w-[720px] flex-col overflow-y-auto font-mukta text-[15px] leading-[1.4] text-white"
+      className="mx-auto flex h-full w-full max-w-[390px] flex-col overflow-y-auto font-mukta text-[15px] leading-[1.4] text-white lg:grid lg:min-h-0 lg:max-w-none lg:flex-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[1fr_auto] lg:rounded-panel"
       style={{ background: 'linear-gradient(165deg, #052630 0%, #0F5C69 85%)' }}
     >
-      <header className="relative box-border min-h-[290px] flex-none overflow-hidden px-6 py-5">
-        <svg aria-hidden="true" width="400" height="400" viewBox="0 0 300 300" className="pointer-events-none absolute -right-[235px] -top-[50px]">
-          <defs>
-            <linearGradient id="summary-ball-grad" x1="0.15" y1="0.1" x2="0.85" y2="0.9">
-              <stop offset="0" stopColor="#B8384A" />
-              <stop offset="1" stopColor="#4E0F20" />
-            </linearGradient>
-          </defs>
-          <circle cx="150" cy="150" r="150" fill="url(#summary-ball-grad)" />
-          <path d="M88 14C140 90 140 210 88 286" fill="none" stroke="#E08A94" strokeWidth="2" />
-          <path d="M78 18C130 92 130 208 78 282M98 10C150 88 150 212 98 290" fill="none" stroke="#F3D9DD" strokeWidth="7" strokeDasharray="2.5 8" opacity="0.75" />
-        </svg>
-        <div className="relative flex items-center justify-between">
-          <p className="text-[17px] font-semibold">{summary.innings === 1 ? 'Innings break' : 'Match over'}</p>
-          <Link to="/" className="-my-2 flex min-h-11 items-center rounded-full bg-peacock-deep px-4 font-semibold">
-            Back to live
-          </Link>
+      <header className="relative z-10 box-border min-h-[290px] flex-none px-6 py-5 lg:row-span-2">
+        <CricketBall size={400} className="-right-[235px] -top-[50px] lg:-bottom-[150px] lg:-left-[90px] lg:right-auto lg:top-auto" />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[17px] font-semibold">{isLastMatch(summary, live) ? 'Last match' : summary.innings === 1 ? 'Innings break' : 'Match over'}</p>
+          <div className="flex items-center gap-2">
+            <Link to="/" className={`${PILL} bg-peacock-deep`}>
+              Back to live
+            </Link>
+            {!isLaptop && <HeaderPill />}
+          </div>
         </div>
-        <h1 className="relative mt-2.5 text-[20px] font-semibold leading-[1.2]">{summaryHeading(summary, live)}</h1>
-        <div className="relative mt-[18px] font-khand text-[128px] font-bold leading-[0.9]">
-          {summary.runs}/{summary.wickets}
-        </div>
-        <p className="relative mt-1.5 text-[18px]">
-          {summary.innings === 2 && `${summary.team}, `}
-          {summary.detail}
-        </p>
+        {summary.innings === 2 ? (
+          <>
+            <h1 className="relative mt-5 font-khand text-[44px] font-bold leading-none">{summary.heading}</h1>
+            <dl className="relative mt-6 max-w-[420px]">
+              {result && <TeamScore team={otherTeam(summary.team)} score={result.first} won={result.first.runs > summary.runs} />}
+              <TeamScore team={summary.team} score={{ ...summary, oversDisplay: result?.second.oversDisplay }} won={result !== null && summary.runs > result.first.runs} />
+            </dl>
+          </>
+        ) : (
+          <>
+            <h1 className="relative mt-2.5 text-[20px] font-semibold leading-[1.2]">{summary.heading}</h1>
+            <div className="relative mt-[18px] font-khand text-[128px] font-bold leading-[0.9]">
+              {summary.runs}/{summary.wickets}
+            </div>
+            <p className="relative mt-1.5 text-[18px]">{summary.detail}</p>
+          </>
+        )}
       </header>
 
-      <main className="flex flex-1 flex-col px-6">
+      <main className="flex flex-1 flex-col px-6 lg:justify-center lg:py-5 lg:pl-10">
         <h2 className="font-khand text-[23px] font-bold leading-[1.1]">How they got there</h2>
         <ol className="mt-1">
           {summary.highlights.map((h) => (
@@ -78,8 +114,7 @@ export function SummaryPage() {
               <span className="whitespace-nowrap font-khand text-[52px] font-bold leading-[0.9] text-champagne">{h.figure}</span>
               <span className="text-[17px] leading-[1.35]">
                 {h.text}
-                <br />
-                <span className="text-[14px] text-[#DCEBEC]">{h.source}</span>
+                {!alreadySaid(h) && <span className="block text-[14px] text-[#DCEBEC]">{h.source}</span>}
               </span>
             </li>
           ))}
@@ -87,11 +122,12 @@ export function SummaryPage() {
         <p className="my-3.5 text-[14px] text-[#DCEBEC]">{credit}</p>
       </main>
 
-      <div className="flex-none px-6 pb-6">
+      <div className="flex-none px-6 pb-6 lg:pl-10">
         <Link to="/predict" className="flex h-[52px] items-center justify-center rounded-xl bg-champagne px-5 font-khand text-[23px] font-bold leading-none text-ink">
           {live.openOver ? `Call over ${live.openOver.over}` : 'Call the next over'}
         </Link>
       </div>
     </div>
   );
+  return isLaptop ? <LaptopPage scoreBar={<ScoreBar live={live} />}>{page}</LaptopPage> : page;
 }

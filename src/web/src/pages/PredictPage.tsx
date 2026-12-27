@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
+import { OverAndCommentary } from '../components/Commentary.js';
 import { Leaderboard } from '../components/Leaderboard.js';
 import { MatchPage } from '../components/MatchPage.js';
 import { PredictWidget } from '../components/PredictWidget.js';
 import { useAuth } from '../lib/auth-context.js';
 import { bucketLabel, pluralize } from '../lib/format.js';
 import { derivePickCards } from '../lib/pickCards.js';
-import { useLeaderboard } from '../lib/useLeaderboard.js';
+import { useIsLaptop } from '../lib/useIsLaptop.js';
+import { useMatchLeaderboard } from '../lib/useLeaderboard.js';
 import { useLiveMatch } from '../lib/useLiveMatch.js';
 import { useMyPicks } from '../lib/useMyPicks.js';
 
@@ -26,14 +28,9 @@ export function PredictPage() {
   const live = useLiveMatch(MATCH_ID);
   const myPicks = useMyPicks(MATCH_ID, live);
   const { openOver } = live;
+  const isLaptop = useIsLaptop();
 
-  const board = useLeaderboard(MATCH_ID, {
-    broadcast: live.leaderboardEntries,
-    connection: live.connection,
-    round: live.round,
-    openOverKey: openOver && `${openOver.round}-${openOver.innings}-${openOver.over}`,
-    hasPickThisRound: myPicks.picks.some((p) => p.round === live.round),
-  });
+  const board = useMatchLeaderboard(MATCH_ID, live, myPicks);
 
   const { current, lastScored } =
     live.round !== null && live.innings !== null
@@ -42,8 +39,8 @@ export function PredictPage() {
 
   return (
     <MatchPage title="Call the over" live={live}>
-      <main className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pt-3.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
-        <div className="contents lg:flex lg:flex-col lg:gap-3.5">
+      <main className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pt-3.5 lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:overflow-hidden lg:pb-3.5">
+        <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-3.5 lg:overflow-y-auto">
           <PredictWidget matchId={MATCH_ID} openOver={openOver} myPicks={myPicks} large />
 
           {(current || lastScored) && (
@@ -66,9 +63,16 @@ export function PredictPage() {
               )}
             </section>
           )}
+          {isLaptop && (
+            <div className="flex min-h-[260px] flex-1 flex-col rounded-panel border border-line">
+              <OverAndCommentary live={live} />
+            </div>
+          )}
         </div>
 
-        <Leaderboard board={board} signedIn={auth !== null} />
+        <div className="contents lg:block lg:min-h-0 lg:overflow-y-auto">
+          <Leaderboard board={board} signedIn={auth !== null} />
+        </div>
       </main>
     </MatchPage>
   );

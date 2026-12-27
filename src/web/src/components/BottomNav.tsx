@@ -66,7 +66,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Match"
-      className="grid grid-cols-5 border-t border-line bg-white text-center text-[13px] font-mukta font-semibold"
+      className="grid flex-none grid-cols-5 border-t border-line bg-white text-center text-[13px] font-mukta font-semibold"
       style={{ height: 66 }}
     >
       {TABS.map((tab) => (

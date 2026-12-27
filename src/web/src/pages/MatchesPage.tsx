@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { BottomNav } from '../components/BottomNav.js';
+import { OverAndCommentary } from '../components/Commentary.js';
+import { CricketBall } from '../components/CricketBall.js';
 import { HeaderPill } from '../components/HeaderPill.js';
+import { LAPTOP_PANEL, LaptopPage } from '../components/LaptopPage.js';
+import { SimulatedLabel } from '../components/SimulatedLabel.js';
+import { ShortScorecard } from '../components/ShortScorecard.js';
 import { apiFetch } from '../lib/api.js';
 import { pluralize } from '../lib/format.js';
-import { useLiveMatch } from '../lib/useLiveMatch.js';
+import { useIsLaptop } from '../lib/useIsLaptop.js';
+import { useLiveMatch, type LiveMatchView } from '../lib/useLiveMatch.js';
+
+const MATCH_ID = 'demo';
 
 interface Match {
   id: string;
@@ -11,28 +20,18 @@ interface Match {
   teamB: string;
 }
 
-/** Follows the match live, so the score here is the one on its own page. */
-function MatchCard({ match }: { match: Match }) {
-  const live = useLiveMatch(match.id);
+function MatchCard({ match, live }: { match: Match; live: LiveMatchView }) {
   return (
     <Link
       to="/"
       className="relative block overflow-hidden rounded-[18px] p-[18px] text-white no-underline"
       style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}
     >
-      <svg aria-hidden="true" width="250" height="250" viewBox="0 0 300 300" className="pointer-events-none absolute -right-[90px] -top-10">
-        <defs>
-          <linearGradient id="matches-ball-grad" x1="0.15" y1="0.1" x2="0.85" y2="0.9">
-            <stop offset="0" stopColor="#B8384A" />
-            <stop offset="1" stopColor="#4E0F20" />
-          </linearGradient>
-        </defs>
-        <circle cx="150" cy="150" r="150" fill="url(#matches-ball-grad)" />
-        <path d="M78 18C130 92 130 208 78 282M98 10C150 88 150 212 98 290" fill="none" stroke="#F3D9DD" strokeWidth="7" strokeDasharray="2.5 8" opacity="0.75" />
-      </svg>
-      <span className="relative flex items-center gap-2 text-[14px] font-semibold">
+      <CricketBall size={250} seam={false} className="-right-[90px] -top-10" />
+      <span className="relative flex flex-wrap items-center gap-2 text-[14px] font-semibold">
         <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
         Live{live.innings && `, ${live.innings === 1 ? '1st' : '2nd'} innings`}
+        <SimulatedLabel />
       </span>
       <h2 className="relative m-0 mt-2.5 text-[18px] font-semibold">
         {match.teamA} v {match.teamB}
@@ -58,6 +57,9 @@ function MatchCard({ match }: { match: Match }) {
 }
 
 export function MatchesPage() {
+  // Follows the match, so the score here is the one on its own page. The simulator only ever runs this one.
+  const live = useLiveMatch(MATCH_ID);
+  const isLaptop = useIsLaptop();
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -70,12 +72,8 @@ export function MatchesPage() {
   }
   useEffect(load, []);
 
-  return (
-    <div className="mx-auto flex min-h-full max-w-[390px] flex-col px-5 py-5 font-mukta text-[15px] leading-[1.4] text-ink lg:max-w-[960px]">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-2">
-        <h1 className="m-0 font-khand text-[40px] font-bold leading-[1.1]">Matches</h1>
-        <HeaderPill />
-      </header>
+  const body = (
+    <>
       {failed && (
         <p role="alert" className="m-0 text-muted">
           Could not load the matches.{' '}
@@ -90,7 +88,36 @@ export function MatchesPage() {
         </p>
       )}
       {matches?.length === 0 && <p className="m-0 text-muted">No matches right now.</p>}
-      <main className="grid gap-4 lg:grid-cols-2">{matches?.map((match) => <MatchCard key={match.id} match={match} />)}</main>
+      <main className="grid gap-4">{matches?.map((match) => <MatchCard key={match.id} match={match} live={live} />)}</main>
+    </>
+  );
+
+  if (isLaptop) {
+    return (
+      <LaptopPage>
+        <h1 className="m-0 flex-none font-khand text-[30px] font-bold leading-none">Matches</h1>
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_340px] grid-rows-[minmax(0,1fr)] gap-4">
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+            <div className="flex-none">{body}</div>
+            {live.status === 'ready' && (
+              <div className={`${LAPTOP_PANEL} flex min-h-[260px] flex-1 flex-col`}>
+                <OverAndCommentary live={live} />
+              </div>
+            )}
+          </div>
+          {live.status === 'ready' && <ShortScorecard live={live} />}
+        </div>
+      </LaptopPage>
+    );
+  }
+  return (
+    <div className="mx-auto flex h-full max-w-[390px] flex-col bg-white font-mukta text-[15px] leading-[1.4] text-ink">
+      <header className="relative z-10 flex flex-none flex-wrap items-center justify-between gap-x-2 px-5 pb-3 pt-4">
+        <h1 className="m-0 font-khand text-[40px] font-bold leading-[1.1]">Matches</h1>
+        <HeaderPill />
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{body}</div>
+      <BottomNav />
     </div>
   );
 }
