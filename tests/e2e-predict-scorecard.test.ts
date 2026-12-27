@@ -23,6 +23,7 @@ const FOUR = 0.94;
 const ONE = 0.5;
 const DOT = 0.3;
 const WICKET = 0.1;
+const WIDE = 0.01;
 
 describe('Predict and Scorecard screens, with a real browser', () => {
   const { db, close } = getTestDb();
@@ -254,6 +255,21 @@ describe('Predict and Scorecard screens, with a real browser', () => {
     expect([...predict.seen.errors, ...card.seen.errors]).toEqual([]);
     await predict.done();
     await card.done();
+  }, 40_000);
+
+  it.each([320, 390])('at %i px every ball of a long over fits on Live', async (width) => {
+    const { page, done } = await open('/');
+    await page.setViewportSize({ width, height: 844 });
+    await bowl(WIDE, 8);
+    await bowl(ONE, 5); // 13 balls, one still to come
+    const chips = page.getByRole('region', { name: 'This over' }).locator('span.rounded-full');
+    await expect.poll(() => chips.count(), { timeout: 8_000 }).toBe(13);
+    for (const chip of await chips.all()) {
+      const box = (await chip.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    await done();
   }, 40_000);
 
   it('the finished round is never shown as the next round\'s score, and tabs name who really batted', async () => {

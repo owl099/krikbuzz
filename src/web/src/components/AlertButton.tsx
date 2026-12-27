@@ -4,6 +4,8 @@ import { ApiError } from '../lib/api.js';
 import { useAuth } from '../lib/auth-context.js';
 import { alertsProblem, getPublicKey, getSavedAlerts, turnOffAlerts, turnOnAlerts, type AlertsProblem } from '../lib/push.js';
 
+const TOO_LONG_MS = 10_000;
+
 /** "Alert me" on Live, for fans who are logged in. Not there at all when the server has no push keys. */
 export function AlertButton({ matchId, round }: { matchId: string; round: number | null }) {
   const { auth } = useAuth();
@@ -55,8 +57,12 @@ function AlertDialog(props: { matchId: string; token: string; publicKey: string;
   const [problem, setProblem] = useState(alertsProblem);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const lastTry = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => ref.current?.showModal(), []);
+  useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     // They may have just allowed it in the settings.
     const check = () => setProblem(alertsProblem());
@@ -64,28 +70,45 @@ function AlertDialog(props: { matchId: string; token: string; publicKey: string;
     return () => window.removeEventListener('focus', check);
   }, []);
 
-  async function run(work: () => Promise<SavedAlerts | null>) {
+  /** The browser gives no way to stop a slow try, so it's left running: if it gets there after all, that counts, unless a newer try has begun. */
+  async function run(tooLong: string, work: (stillWanted: () => boolean) => Promise<SavedAlerts | null>) {
+    const thisTry = ++lastTry.current;
+    const isLatest = () => lastTry.current === thisTry;
     setBusy(true);
+    setSlow(false);
     setError(null);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setBusy(false);
+      setSlow(true);
+      setError(tooLong);
+    }, TOO_LONG_MS);
     try {
-      onChange(await work());
+      const saved = await work(isLatest);
+      if (!isLatest()) return;
+      onChange(saved);
       onClose();
     } catch (err) {
+      if (!isLatest()) return;
+      setSlow(false);
       if (err instanceof ApiError) setError(err.status === 401 ? 'Your login has ended. Log in again to change alerts.' : err.message);
       else setError(alertsProblem() === 'blocked' ? null : 'Couldn’t reach the alert service. Check your connection and try again.');
     } finally {
-      setProblem(alertsProblem());
-      setBusy(false);
+      if (isLatest()) {
+        clearTimeout(timer.current);
+        setProblem(alertsProblem());
+        setBusy(false);
+      }
     }
   }
 
   function save() {
-    void run(async () => {
+    void run('This is taking too long. If your browser is asking about notifications, choose Allow. Otherwise check your connection and try again.', async (stillWanted) => {
       // Asked first, straight from the tap: Safari refuses otherwise.
       const permission = await Notification.requestPermission();
       if (permission === 'default') throw new ApiError(0, 'Alerts need your permission. Tap the button again and choose Allow.');
       if (permission === 'denied') throw new Error('blocked');
-      return turnOnAlerts(matchId, token, publicKey, choices);
+      return turnOnAlerts(matchId, token, publicKey, choices, stillWanted);
     });
   }
 
@@ -135,12 +158,12 @@ function AlertDialog(props: { matchId: string; token: string; publicKey: string;
               </p>
             )}
             <button type="button" onClick={save} disabled={busy || !(choices.wickets || choices.sixes)} className="min-h-11 rounded-btn border-0 bg-champagne font-khand text-[20px] font-bold text-ink disabled:opacity-50">
-              {busy ? 'One moment…' : on ? 'Save' : 'Turn on alerts'}
+              {busy ? 'One moment…' : slow ? 'Try again' : on ? 'Save' : 'Turn on alerts'}
             </button>
           </>
         )}
         {on && (
-          <button type="button" disabled={busy} onClick={() => void run(async () => (await turnOffAlerts(matchId, token), null))} className="min-h-11 rounded-btn border border-solid border-line bg-white font-semibold text-ink disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => void run('Turning alerts off is taking too long. Check your connection and try again.', async () => (await turnOffAlerts(matchId, token), null))} className="min-h-11 rounded-btn border border-solid border-line bg-white font-semibold text-ink disabled:opacity-50">
             Turn off alerts
           </button>
         )}

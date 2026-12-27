@@ -40,8 +40,11 @@ export async function getSavedAlerts(matchId: string, token: string): Promise<Sa
   return (await apiFetch<{ alerts: SavedAlerts | null }>(`${url(matchId)}/status`, { method: 'POST', token, body: { endpoint: subscription.endpoint } })).alerts;
 }
 
-/** The fan has already said yes to the browser's question. */
-export async function turnOnAlerts(matchId: string, token: string, publicKey: string, choices: AlertChoices): Promise<SavedAlerts> {
+/**
+ * The fan has already said yes to the browser's question. `stillWanted` is
+ * asked just before saving, so a slow try can't undo the one made after it.
+ */
+export async function turnOnAlerts(matchId: string, token: string, publicKey: string, choices: AlertChoices, stillWanted: () => boolean): Promise<SavedAlerts> {
   await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
   const { pushManager } = await navigator.serviceWorker.ready;
   let subscription = await pushManager.getSubscription();
@@ -51,6 +54,7 @@ export async function turnOnAlerts(matchId: string, token: string, publicKey: st
     subscription = null;
   }
   subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
+  if (!stillWanted()) throw new Error('replaced by a newer try');
   return apiFetch<SavedAlerts>(url(matchId), { method: 'PUT', token, body: { subscription: subscription.toJSON(), ...choices } });
 }
 

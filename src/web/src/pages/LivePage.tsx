@@ -8,10 +8,10 @@ import { summaryHeading } from '../lib/summaryHeading.js';
 import { HeaderPill } from '../components/HeaderPill.js';
 import { BottomNav } from '../components/BottomNav.js';
 import { AlertButton } from '../components/AlertButton.js';
-import { BallChip } from '../components/BallChip.js';
 import { BallLog } from '../components/BallLog.js';
 import { PredictWidget } from '../components/PredictWidget.js';
 import { SummaryCard } from '../components/SummaryCard.js';
+import { ThisOver } from '../components/ThisOver.js';
 import { LoadingState, ErrorState, EmptyMatchState } from '../components/states.js';
 
 const MATCH_ID = 'demo';
@@ -147,15 +147,7 @@ export function LivePage() {
               )}
             </section>
 
-            {live.thisOver && (
-              <section aria-label="This over" className="flex flex-none items-center gap-2 px-5 pb-2.5 pt-3">
-                <span className="mr-1 whitespace-nowrap font-semibold">Over {live.thisOver.overDisplay}</span>
-                {live.thisOver.balls.map((ball) => (
-                  <BallChip key={ball.seq} ball={ball} />
-                ))}
-                <span className="ml-auto whitespace-nowrap font-semibold">{pluralize(live.thisOver.runs, 'run')}</span>
-              </section>
-            )}
+            {live.thisOver && <ThisOver thisOver={live.thisOver} />}
 
             <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} />
           </div>

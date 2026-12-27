@@ -15,10 +15,10 @@ function ballChipClasses(ball: Pick<BallMessage, 'isWicket' | 'isLegal' | 'batte
   return 'bg-chip text-ink';
 }
 
-export function BallChip({ ball }: { ball: Pick<BallMessage, 'isWicket' | 'isLegal' | 'extraType' | 'batterRuns'> }) {
+export function BallChip({ ball, small = false }: { ball: Pick<BallMessage, 'isWicket' | 'isLegal' | 'extraType' | 'batterRuns'>; small?: boolean }) {
   return (
     <span
-      className={`flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full font-khand text-[19px] font-bold leading-none ${ballChipClasses(ball)}`}
+      className={`flex flex-none items-center justify-center rounded-full font-khand font-bold leading-none ${small ? 'h-[30px] w-[30px] text-[17px]' : 'h-[34px] w-[34px] text-[19px]'} ${ballChipClasses(ball)}`}
     >
       {ballChipLabel(ball)}
     </span>
