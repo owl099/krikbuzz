@@ -8,6 +8,42 @@ every 2.5 seconds.
 
 Live: https://krikbuzz-production-46bc22c7.up.railway.app
 
+How it's built, the data model and the trade-offs: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Test logins
+
+These are **public demo accounts** on the live site. Anyone can use them, so don't put
+anything private in them.
+
+| Role | Email | Password |
+|---|---|---|
+| Fan | `fan@demo.com` | `fan@demo` |
+| Admin | `admin@krikbuzz.demo` | `admin@demo` |
+
+You can watch, read chat and ask questions without logging in. On your own computer,
+sign up for a fan account; the admin comes from `.env` (see Running locally).
+
+## Feature status
+
+As of 27 December 2026, against the assignment brief.
+
+| | Feature | Status | Notes |
+|---|---|---|---|
+| M1 | Sign up, log in, fan and admin roles | Done | The server checks the role on every admin request |
+| M2 | Every ball saved with a sequence number; runs, wickets, overs and run rate | Done | Only legal balls count towards overs |
+| M3 | Every ball to every fan within 1 second | Done | In the last check we read in full (27 December, 3 runs of 60 s, 50 clients) the slowest took 365 ms, with none missing, repeated or out of order. In the same check on 26 December, one ball took 1.13 s |
+| M3 | Catching up after losing the connection | Done | Goes back 5 rounds, about 45 minutes. Older balls are archived and can't be replayed |
+| M4 | Predictions, locking, 10 and 3 points, live leaderboard | Done | An over locks at its first ball, wides included |
+| M5 | Live chat, 5 messages in 10 seconds, abuse blocked with 422 | Done | A word list, then AI. If the AI is down or over its free limit, the word list decides alone |
+| M6a | A line of AI commentary for every ball | Partly done | Every ball has a line, but most are filled in from about 300 lines AI wrote in advance. Only some wickets and sixes get a line written for that ball |
+| M6b | Ask the match | Done | Answers come from the saved balls; what the data can't answer is refused |
+| M7 | Mobile layout, loading, empty and error states, keyboard and screen-reader basics | Done | Has labels, announced updates and the browser's own focus outline. One loading error needs a reload: see Known problems |
+| G1 | WebSocket hub on 2 servers with Redis | Not built | One server only |
+| G2 | AI innings summary with 3 highlights | Done | Our code picks the highlights; AI words them |
+| Bonus | Push notifications for wickets | Done | Sixes too. Confirmed on an Android phone and on a laptop; not tried on an iPhone |
+| Bonus | Offline scorecard (PWA) | Not built | It can be added to the home screen, but needs a connection |
+| Bonus | Voice for Ask the match | Done | English (India) and Hindi, where the browser has speech recognition |
+
 ## Stack
 
 TypeScript, Fastify, `ws` (via `@fastify/websocket`), Postgres with Drizzle,
@@ -168,11 +204,64 @@ npm run live-check -- <url> [matchId] [seconds] [clients]
 Opens many clients against a running server and reports missing, repeated or
 out-of-order balls and how long delivery took. GitHub runs it every 6 hours.
 
+## AI usage log
+
+### How AI was used
+
+- **Claude (Claude Code)** wrote most of the code and tests. It was also used for design,
+  plan reviews and debugging.
+- **Groq**, inside the app: checks chat messages after the word list, and picks a lookup for
+  the less common questions in Ask the match.
+- **Gemini**, inside the app: fresh lines for some wickets and sixes, and the wording of
+  innings summaries.
+
+### What I decided
+
+- The stack: Fastify, plain `ws` instead of Socket.IO, Postgres and React, all on one server.
+- A ball is saved before it's sent, and AI never delays one.
+- Each restart of the demo match is a new round, and `seq` keeps going up through all of them.
+- Any ball locks an over, wides and no-balls included.
+- Commentary: ready-made lines for every ball, and fresh ones only for wickets and sixes,
+  with hourly and daily limits so one open tab can't use them all.
+- Ask: understand Hindi and Hinglish, answer in English, and let our code write every number.
+- Chat: which models to use and in what order, and a word list that catches simple insults
+  even when Groq is down.
+- Summaries: our code picks the highlights, and AI only words them.
+- Alerts were built on a separate branch and merged only after I had tried them.
+- Not to use Gemma 4, after seeing the test results.
+
+### Problems I found by testing
+
+| Problem | Fix |
+|---|---|
+| On phones, "Create account" was below the screen and the page couldn't scroll | The page scrolls, and the form fits short phones |
+| On phones, the keyboard covered the chat box or the latest messages | Chat and Ask fit the space above the keyboard |
+| Ask couldn't answer "best over of the innings" | Added best over, biggest partnership and most economical bowler |
+| The demo match scored far too much (168/1 after 13 overs) | New odds, tested over 500 simulated matches |
+| The ball feed's over numbers didn't match the header's | Both use the same numbering |
+| The last match's summary looked like the current one | It now starts with "Last match:" |
+| Turning on alerts failed on my phone without saying why | Each step has its own message and code, and the browser's sign-up is tried twice |
+
+### AI output we rejected or fixed
+
+- **Gemma 4** for a fresh line on every ball: rejected. About one request in six gave a usable
+  line (numbers under Innings summary).
+- **Only 3 bowlers a team**, bowling 7, 7 and 6 overs, when a T20 allows 4 each. Now each team
+  has 6, and tests check the limit over 500 simulated matches.
+- **Made-up claims in commentary**, such as "searching for it", "a little mistake" or a cheer.
+  Our data can't prove those, so the checks now refuse that kind of claim. We also replaced
+  ready-made lines such as "Up it goes, and it is held!", because we don't store how a ball
+  was hit.
+- **"That will not count!"** for an extra: replaced, because the run does count.
+- **Bugs in Claude's code**, found and fixed: at first, predictions were never scored, because balls
+  count overs from 0 and predictions from 1; and a fan's own picks always came back without
+  the over's runs.
+
 ## Not built yet
 
 - Redis fan-out, so more than one server can send balls. Tested with 50 fans on one.
 - Pausing the demo match or choosing the next ball from Match controls.
-- Offline mode.
+- Offline mode, including the scorecard.
 - More than one match: the list shows the one demo match.
 
 ## Known problems
