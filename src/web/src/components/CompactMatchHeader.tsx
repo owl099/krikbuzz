@@ -3,12 +3,36 @@ import { shortTeamName } from '../lib/format.js';
 import { CricketBall } from './CricketBall.js';
 import { HeaderPill } from './HeaderPill.js';
 
-/** The short header on Predict and Scorecard: a title and one line of score. */
-export function CompactMatchHeader({ title, live }: { title: string; live: LiveMatchView }) {
+const BACKGROUND = { background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' };
+
+/** The header on every match screen but Live: a title and one line of score. `short`, while typing, puts both on one line. */
+export function CompactMatchHeader({ title, live, short = false }: { title: string; live: LiveMatchView; short?: boolean }) {
+  const lost = live.connection === 'reconnecting' || live.connection === 'polling';
+  const lostText = live.connection === 'polling' ? 'Updating every few seconds' : 'Reconnecting';
+  if (short) {
+    return (
+      <header className="flex-none px-4 py-1.5 text-white" style={BACKGROUND}>
+        <div className="flex items-baseline justify-between gap-2">
+          <h1 className="m-0 whitespace-nowrap font-khand text-[22px] font-bold leading-[1.2]">{title}</h1>
+          {live.scorecard && live.battingTeamName && (
+            <p className="m-0 min-w-0 truncate font-semibold">
+              {shortTeamName(live.battingTeamName)} {live.scorecard.runs}/{live.scorecard.wickets}{' '}
+              <span className="font-normal">{live.chaseStatus ? `${live.chaseStatus.runsNeeded} off ${live.chaseStatus.ballsRemaining}` : `in ${live.scorecard.oversDisplay} ov`}</span>
+            </p>
+          )}
+        </div>
+        {lost && (
+          <p role="status" className="m-0 text-[14px] leading-tight">
+            {lostText}
+          </p>
+        )}
+      </header>
+    );
+  }
   return (
     <header
       className="relative z-10 flex-none px-5 pb-3.5 pt-4 text-white"
-      style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}
+      style={BACKGROUND}
     >
       <CricketBall size={190} className="-right-[76px] -top-[50px]" />
 
@@ -29,9 +53,9 @@ export function CompactMatchHeader({ title, live }: { title: string; live: LiveM
           </>
         )}
       </p>
-      {(live.connection === 'reconnecting' || live.connection === 'polling') && (
+      {lost && (
         <p role="status" className="relative m-0 text-[14px]">
-          {live.connection === 'polling' ? 'Updating every few seconds' : 'Reconnecting'}
+          {lostText}
         </p>
       )}
     </header>

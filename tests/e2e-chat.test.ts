@@ -7,11 +7,12 @@ import react from '@vitejs/plugin-react';
 import { chromium, type Browser } from 'playwright';
 import { buildApp } from '../src/server/app.js';
 import { WsHub } from '../src/server/ws/hub.js';
-import { balls, users } from '../src/server/db/schema.js';
+import { balls, chat, users } from '../src/server/db/schema.js';
 import { toBallMessage, type BallRow } from '../src/shared/types.js';
 import { bowlNextBall, ensureMatchRow } from '../src/server/simulator/bowl.js';
 import { JAIPUR, KOCHI } from '../src/shared/roster.js';
 import { getTestDb, truncateAll } from './setup/db.js';
+import { fakeSafariKeyboard, keyboardLeaves, PHONE_HEIGHT } from './setup/keyboard.js';
 
 const MATCH = 'demo';
 const config = { oversLimit: 20, teamA: JAIPUR, teamB: KOCHI };
@@ -73,7 +74,7 @@ describe('Chat screen, with a real browser', () => {
   }
   async function signup(name: string) {
     const res = await app.inject({ method: 'POST', url: '/api/auth/signup', payload: { name, email: `${name}@e2e.test`, password: 'hunter22' } });
-    return res.json() as { token: string };
+    return res.json() as { token: string; user: { id: string } };
   }
   const say = (auth: { token: string }, text: string) =>
     app.inject({ method: 'POST', url: `/api/matches/${MATCH}/chat`, headers: { authorization: `Bearer ${auth.token}` }, payload: { text } });
@@ -172,6 +173,81 @@ describe('Chat screen, with a real browser', () => {
     expect(await page.getByText('keep this one').count()).toBe(1);
     await done();
   });
+
+  it.each([['Android', 390], ['Android', 320], ['iPhone', 390], ['iPhone', 320]] as const)('%s keyboard at %i px: the box and the newest message both show, and it all comes back after', async (phone, width) => {
+    const [meera, asha] = [await signup('Meera'), await signup('Asha')];
+    await db.insert(chat).values(Array.from({ length: 25 }, (_, i) => ({ matchId: MATCH, userId: (i % 3 ? asha : meera).user.id, text: `message ${i + 1}`, createdAt: new Date(Date.now() - 60_000 + i) })));
+    await bowl(FOUR);
+    const context = await browser.newContext({ viewport: { width, height: PHONE_HEIGHT } });
+    await context.addInitScript((a) => localStorage.setItem('krikbuzz:auth', JSON.stringify(a)), meera);
+    if (phone === 'iPhone') await context.addInitScript(fakeSafariKeyboard);
+    const page = await context.newPage();
+    await page.goto(`${base}/chat`, { waitUntil: 'domcontentloaded' });
+    const box = page.getByPlaceholder('Say something');
+    const list = page.getByRole('log', { name: 'Messages' });
+    const tabs = page.getByRole('navigation');
+    const fromEnd = () => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+    const isTyping = () => box.evaluate((el) => el === document.activeElement);
+    const fits = async (text: string, top: number, bottom: number) => {
+      const [message, input, header] = [await list.getByText(text, { exact: true }).boundingBox(), await box.boundingBox(), await page.locator('header').boundingBox()];
+      expect(header!.y).toBeCloseTo(top, 0);
+      expect(header!.height).toBeLessThan(60);
+      expect(message!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+      expect(message!.y + message!.height).toBeLessThanOrEqual(input!.y);
+      expect(input!.y + input!.height).toBeLessThanOrEqual(bottom);
+      expect(input!.y + input!.height).toBeGreaterThan(bottom - 20);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && window.scrollY === 0)).toBe(true);
+    };
+    await list.getByText('message 25', { exact: true }).waitFor();
+    const usualHeader = (await page.locator('header').boundingBox())!.height;
+
+    await box.click();
+    await tabs.waitFor(); // a real keyboard and no on-screen one: nothing changes
+    const top = await keyboardLeaves(page, phone, 400);
+    await tabs.waitFor({ state: 'detached' });
+    await expect.poll(fromEnd).toBeLessThan(2);
+    await fits('message 25', top, top + 400);
+
+    // Sending keeps the keyboard, and shows the new message, even after reading further up.
+    await list.evaluate((el) => (el.scrollTop = 100));
+    await page.waitForTimeout(100);
+    await box.fill('sent while typing');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await list.getByText('sent while typing').waitFor();
+    await expect.poll(fromEnd).toBeLessThan(2);
+    await fits('sent while typing', top, top + 400);
+    expect(await isTyping()).toBe(true);
+
+    // Reading further up: the keyboard changing size and a new message leave the fan where they are.
+    await list.evaluate((el) => (el.scrollTop = 100));
+    await page.waitForTimeout(100);
+    await keyboardLeaves(page, phone, 360);
+    await say(meera, 'while reading');
+    await list.getByText('while reading').waitFor();
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(100);
+
+    // Android's back button closes the keyboard but leaves the box focused.
+    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await keyboardLeaves(page, phone, null);
+    await tabs.waitFor();
+    expect((await page.locator('header').boundingBox())!.height).toBe(usualHeader);
+    expect((await tabs.boundingBox())!.y + 66).toBe(PHONE_HEIGHT);
+    await expect.poll(fromEnd).toBeLessThan(2);
+
+    // Tapping elsewhere closes it too, even if the browser is slow to say the space is back.
+    await keyboardLeaves(page, phone, 400);
+    await tabs.waitFor({ state: 'detached' });
+    await box.evaluate((el) => (el as HTMLInputElement).blur());
+    await tabs.waitFor();
+
+    // The viewport tag asks for a shorter page here, and only here.
+    const tag = () => page.locator('meta[name="viewport"]').getAttribute('content');
+    expect(await tag()).toBe('width=device-width, initial-scale=1, interactive-widget=resizes-content');
+    await keyboardLeaves(page, phone, null);
+    await tabs.getByRole('link', { name: 'Card' }).click();
+    await expect.poll(tag).toBe('width=device-width, initial-scale=1');
+    await context.close();
+  }, 30_000);
 
   it('reconnects after 10 seconds without a ball, even while chat keeps arriving', async () => {
     const fans = [await signup('A'), await signup('B')];

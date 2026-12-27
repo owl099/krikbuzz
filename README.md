@@ -47,7 +47,7 @@ innings summaries are ready-made, and Ask the match answers the common questions
 - **Screens.** Phones have tabs at the bottom. From 1024 px wide there's a bar at the top
   instead, with the score always in view, and Live shows the scorecard, the commentary
   (all balls, wickets or boundaries) and predictions, leaderboard and chat side by side.
-  Each page uses one WebSocket.
+  Each page uses one WebSocket. While a phone's keyboard is open, Chat and Ask fit the space above it.
 
 ## Commentary
 

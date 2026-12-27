@@ -13,6 +13,7 @@ import { bowlNextBall, ensureMatchRow } from '../src/server/simulator/bowl.js';
 import { WsHub } from '../src/server/ws/hub.js';
 import { JAIPUR, KOCHI } from '../src/shared/roster.js';
 import { getTestDb, truncateAll } from './setup/db.js';
+import { fakeSafariKeyboard, keyboardLeaves, PHONE_HEIGHT } from './setup/keyboard.js';
 
 const MATCH = 'demo';
 const config = { oversLimit: 20, teamA: JAIPUR, teamB: KOCHI };
@@ -91,9 +92,10 @@ describe('Ask screen and fresh lines, with a real browser', () => {
       random.mockRestore();
     }
   }
-  async function open(path: string, opts: { speech?: boolean; width?: number; height?: number } = {}) {
+  async function open(path: string, opts: { speech?: boolean; width?: number; height?: number; safari?: boolean } = {}) {
     const page = await (await browser.newContext({ viewport: { width: opts.width ?? 390, height: opts.height ?? 844 } })).newPage();
     page.setDefaultTimeout(8_000);
+    if (opts.safari) await page.addInitScript(fakeSafariKeyboard);
     if (opts.speech) await page.addInitScript(fakeSpeech);
     else
       await page.addInitScript(() => {
@@ -233,6 +235,44 @@ describe('Ask screen and fresh lines, with a real browser', () => {
     await expect.poll(async () => (await question(page).inputValue()).length).toBe(200);
     await page.getByRole('link', { name: 'Card' }).click();
     await vi.waitFor(async () => expect(await page.evaluate(() => (window as any).mic.aborted)).toBe(true));
+    expect(errors).toEqual([]);
+    await page.context().close();
+  }, 30_000);
+
+  it.each([['Android', 390], ['Android', 320], ['iPhone', 390], ['iPhone', 320]] as const)('%s keyboard at %i px: the box and the newest answer both show, and the mic still works', async (phone, width) => {
+    await bowlSix();
+    const { page, errors } = await open('/ask', { speech: true, width, height: PHONE_HEIGHT, safari: phone === 'iPhone' });
+    await catchAsks(page);
+    const list = page.getByRole('log');
+    const tabs = page.getByRole('navigation');
+    const suggestion = page.getByRole('button', { name: 'How many wides?' });
+    await question(page).click();
+    await suggestion.waitFor();
+    const top = await keyboardLeaves(page, phone, 400);
+    await tabs.waitFor({ state: 'detached' });
+    expect(await suggestion.isVisible()).toBe(false);
+    for (const text of ['first question', 'second question', 'third question']) {
+      await question(page).fill(text);
+      await page.getByRole('button', { name: 'Ask', exact: true }).click();
+      await expect.poll(() => list.getByText('An answer.').count()).toBe(['first question', 'second question', 'third question'].indexOf(text) + 1);
+      await expect.poll(() => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+      expect(await question(page).evaluate((el) => el === document.activeElement)).toBe(true);
+    }
+    const [asked, answer, box, header] = [await list.getByText('third question').boundingBox(), await list.getByText('From the test').last().boundingBox(), await question(page).boundingBox(), await page.locator('header').boundingBox()];
+    expect(header!.y).toBeCloseTo(top, 0);
+    expect(asked!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+    expect(answer!.y + answer!.height).toBeLessThanOrEqual(box!.y);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(top + 400);
+    expect(box!.y + box!.height).toBeGreaterThan(top + 380);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await mic(page).click(); // the keyboard goes, as it does on a phone
+    await keyboardLeaves(page, phone, null);
+    await browserSays(page, (m) => (m.onstart(), m.hear('spoken')));
+    await inBox(page, 'spoken');
+    await stopMic(page).waitFor();
+    await tabs.waitFor();
+    await suggestion.waitFor();
     expect(errors).toEqual([]);
     await page.context().close();
   }, 30_000);

@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ASK_MAX_LENGTH, ASK_SUGGESTIONS, type AskAnswer } from '../../../shared/ask.js';
 import { MatchPage } from '../components/MatchPage.js';
 import { apiFetch, ApiError } from '../lib/api.js';
 import { useAuth } from '../lib/auth-context.js';
+import { keepKeyboard, useKeyboard } from '../lib/useKeyboard.js';
 import { useLiveMatch } from '../lib/useLiveMatch.js';
+import { useNewest } from '../lib/useNewest.js';
 import { SPEECH_LANGUAGES, useSpeech, type SpeechLanguage } from '../lib/useSpeech.js';
 
 const MATCH_ID = 'demo';
@@ -26,10 +28,11 @@ export function AskPage() {
 
   const speech = useSpeech(setProblem);
 
-  const listRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [asked]);
+  const { listRef, goToNewest } = useNewest(asked);
+  // While a phone's keyboard is open, the suggestions and the language make room for the answers.
+  const keyboard = useKeyboard();
+  const typing = keyboard !== null;
+  const micRow = speech.supported && !(typing && speech.status === 'off');
 
   /** Whatever goes wrong, a typed question goes back in the box. */
   async function ask(question: string, typed: boolean) {
@@ -40,6 +43,7 @@ export function AskPage() {
     setProblem(null);
     const id = Date.now();
     setAsked((list) => [...list, { id, question, answer: null }]);
+    goToNewest();
     if (typed) setDraft('');
     try {
       const answer = await apiFetch<AskAnswer>(`/api/matches/${MATCH_ID}/ask`, { method: 'POST', token: auth?.token, body: { question } });
@@ -69,10 +73,10 @@ export function AskPage() {
   }
 
   return (
-    <MatchPage title="Ask the match" live={live}>
+    <MatchPage title="Ask the match" live={live} keyboard={keyboard}>
       {/* On a laptop, until something is asked, the prompt and the box sit together in the middle. */}
       <div className={`mx-auto flex min-h-0 w-full flex-1 flex-col lg:max-w-[760px] lg:pb-2 ${asked.length === 0 ? 'lg:justify-center' : ''}`}>
-        <main ref={listRef} role="log" aria-label="Questions and answers" className={`flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pb-1 pt-4 ${asked.length === 0 ? 'lg:flex-none lg:text-center' : ''}`}>
+        <main ref={listRef} role="log" aria-label="Questions and answers" className={`flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pb-1 pt-4 max-lg:overscroll-contain ${asked.length === 0 ? 'lg:flex-none lg:text-center' : ''}`}>
           {asked.length === 0 && <p className="m-0 text-[17px] text-muted">Ask about the score, a player or an over, in English, Hindi or Hinglish.</p>}
           {asked.map(({ id, question, answer }) => (
             <div key={id} className="flex flex-none flex-col gap-3.5">
@@ -90,7 +94,7 @@ export function AskPage() {
           ))}
         </main>
 
-        <div role="group" aria-label="Suggested questions" className={`flex flex-none flex-wrap gap-2 px-4 pt-2 ${asked.length === 0 ? 'lg:justify-center' : ''}`}>
+        <div role="group" aria-label="Suggested questions" className={`${typing ? 'hidden' : 'flex'} flex-none flex-wrap gap-2 px-4 pt-2 ${asked.length === 0 ? 'lg:justify-center' : ''}`}>
           {ASK_SUGGESTIONS.map((question) => (
             <button
               key={question}
@@ -106,7 +110,7 @@ export function AskPage() {
         <p aria-live="polite" className={`m-0 flex-none px-4 font-semibold text-wicket ${problem ? 'pt-1.5' : ''}`}>
           {problem}
         </p>
-        {speech.supported && (
+        {micRow && (
           <div className="flex h-11 flex-none items-center px-4 text-[15px]">
             <p role="status" className={`m-0 flex items-center gap-2 font-semibold ${speech.status === 'off' ? 'sr-only' : ''}`}>
               {speech.status === 'starting' && 'Starting the microphone…'}
@@ -135,7 +139,7 @@ export function AskPage() {
             )}
           </div>
         )}
-        <form onSubmit={submit} className={`flex flex-none gap-2 px-4 pb-2.5 ${speech.supported ? '' : 'pt-2.5'}`}>
+        <form onSubmit={submit} className={`flex flex-none gap-2 px-4 pb-2.5 ${micRow ? '' : 'pt-2.5'}`}>
           <input
             type="text"
             aria-label="Your question"
@@ -168,6 +172,7 @@ export function AskPage() {
             type="submit"
             aria-label="Ask"
             disabled={asking}
+            onMouseDown={typing ? keepKeyboard : undefined}
             className="flex h-[50px] w-[50px] flex-none items-center justify-center rounded-input border-0 bg-peacock text-white disabled:opacity-50"
           >
             <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">

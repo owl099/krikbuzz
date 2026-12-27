@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LiveMatchView } from '../lib/useLiveMatch.js';
 import { useIsLaptop } from '../lib/useIsLaptop.js';
+import type { KeyboardSpace } from '../lib/useKeyboard.js';
 import { BottomNav } from './BottomNav.js';
 import { CompactMatchHeader } from './CompactMatchHeader.js';
 import { LAPTOP_PANEL, LaptopPage } from './LaptopPage.js';
@@ -11,9 +12,10 @@ import { ErrorState, LoadingState } from './states.js';
 /**
  * Frame shared by every match screen but Live: header, scrolling body (or
  * loading/error in its place), and tabs. On a laptop the short scorecard sits
- * beside the body, unless the page fills the width by itself (`wide`).
+ * beside the body, unless the page fills the width by itself (`wide`). While a phone's `keyboard` is open, the page fits the space above it:
+ * a short header and no tabs.
  */
-export function MatchPage({ title, live, wide = false, children }: { title: string; live: LiveMatchView; wide?: boolean; children: ReactNode }) {
+export function MatchPage({ title, live, wide = false, keyboard = null, children }: { title: string; live: LiveMatchView; wide?: boolean; keyboard?: KeyboardSpace | null; children: ReactNode }) {
   const isLaptop = useIsLaptop();
   const body = (
     <>
@@ -37,10 +39,13 @@ export function MatchPage({ title, live, wide = false, children }: { title: stri
   }
 
   return (
-    <div className="mx-auto flex h-full max-w-[390px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink">
-      <CompactMatchHeader title={title} live={live} />
+    <div
+      className={`mx-auto flex h-full max-w-[390px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink ${keyboard ? 'fixed inset-x-0' : ''}`}
+      style={keyboard ?? undefined}
+    >
+      <CompactMatchHeader title={title} live={live} short={keyboard !== null} />
       {body}
-      <BottomNav />
+      {!keyboard && <BottomNav />}
     </div>
   );
 }

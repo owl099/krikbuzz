@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CHAT_MAX_LENGTH, CHAT_REFUSED, type ChatMessage } from '../../../shared/chat.js';
 import { apiFetch, ApiError } from '../lib/api.js';
 import { useAuth } from '../lib/auth-context.js';
 import { buildFeed, type Marker } from '../lib/chatFeed.js';
 import { useChatRefresh, type ChatMessages } from '../lib/useChat.js';
+import { keepKeyboard } from '../lib/useKeyboard.js';
 import type { LiveMatchView } from '../lib/useLiveMatch.js';
+import { useNewest } from '../lib/useNewest.js';
 
 const LIMIT_NOTE = 'Up to 5 messages every 10 seconds';
-const NEAR_BOTTOM_PX = 80;
 
 const MARKER_COLOURS: Record<Marker['kind'], string> = {
   '4': 'bg-four text-white',
@@ -46,8 +47,8 @@ function Message({ message, own }: { message: ChatMessage; own: boolean }) {
   );
 }
 
-/** The whole of the Chat screen, and one of Live's panels on a laptop. The page owns the one WebSocket and passes in what came over it. */
-export function ChatPanel({ matchId, live, chat }: { matchId: string; live: LiveMatchView; chat: ChatMessages }) {
+/** The whole of the Chat screen, and one of Live's panels on a laptop. The page owns the one WebSocket and passes in what came over it. `typing`: a phone's keyboard is open. */
+export function ChatPanel({ matchId, live, chat, typing = false }: { matchId: string; live: LiveMatchView; chat: ChatMessages; typing?: boolean }) {
   const { auth, logout } = useAuth();
   const { pathname } = useLocation();
   const { messages, status, apply, refresh } = chat;
@@ -62,12 +63,7 @@ export function ChatPanel({ matchId, live, chat }: { matchId: string; live: Live
   const [openedAt] = useState(() => new Date().toISOString());
   const feed = useMemo(() => buildFeed(messages, live.allRoundBalls, openedAt), [messages, live.allRoundBalls, openedAt]);
 
-  // Follow new messages, unless the fan has scrolled up to read.
-  const listRef = useRef<HTMLDivElement>(null);
-  const followRef = useRef(true);
-  useEffect(() => {
-    if (followRef.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [feed, refused, live.status]);
+  const { listRef, goToNewest } = useNewest(feed, refused);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -77,7 +73,7 @@ export function ChatPanel({ matchId, live, chat }: { matchId: string; live: Live
     setSending(true);
     setRefused(null);
     setProblem(null);
-    followRef.current = true;
+    goToNewest();
     try {
       apply(await apiFetch<ChatMessage>(`/api/matches/${encodeURIComponent(matchId)}/chat`, { method: 'POST', token: auth.token, body: { text } }));
       setDraft('');
@@ -102,11 +98,7 @@ export function ChatPanel({ matchId, live, chat }: { matchId: string; live: Live
         ref={listRef}
         role="log"
         aria-label="Messages"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
-        }}
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-1 pt-3.5"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-1 pt-3.5 max-lg:overscroll-contain"
       >
         {status === 'loading' && <p className="m-0 text-center text-muted">Loading messages…</p>}
         {status === 'error' && (
@@ -154,14 +146,15 @@ export function ChatPanel({ matchId, live, chat }: { matchId: string; live: Live
             enterKeyHint="send"
             maxLength={CHAT_MAX_LENGTH}
             value={draft}
-            readOnly={sending}
-            onChange={(e) => setDraft(e.target.value)}
+            // Not `readOnly` while sending: that closes a phone's keyboard.
+            onChange={(e) => !sendingRef.current && setDraft(e.target.value)}
             className="h-[50px] w-full min-w-0 flex-1 rounded-input border-[1.5px] border-[#74878C] bg-white px-3.5 font-mukta text-[16px] text-ink placeholder:text-[#655357]"
           />
           <button
             type="submit"
             aria-label="Send"
             disabled={sending}
+            onMouseDown={typing ? keepKeyboard : undefined}
             className="flex h-[50px] w-[50px] flex-none items-center justify-center rounded-input border-0 bg-peacock text-white disabled:opacity-50"
           >
             <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
