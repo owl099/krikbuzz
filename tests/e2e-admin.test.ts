@@ -105,7 +105,7 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
     for (const path of ['/', '/matches']) {
       await live.goto(`${base}${path}`);
       await live.getByRole('button', { name: 'Fan' }).waitFor();
-      expect(await live.getByText('Admin', { exact: true }).count()).toBe(0);
+      expect(await live.getByText('Controls', { exact: true }).count()).toBe(0);
     }
     await live.close();
     const guest = await open('/admin', null);
@@ -115,7 +115,8 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
 
   it('an admin gets there from the top of the page, bowls a ball and deletes messages', async () => {
     const page = await open('/', admin);
-    await page.getByRole('link', { name: 'Admin' }).click();
+    await page.getByRole('link', { name: 'Controls' }).click();
+    await page.getByRole('heading', { name: 'Match controls' }).waitFor();
     await page.getByRole('button', { name: 'Bowl a ball now' }).click();
     await page.getByText('Ball bowled.').waitFor();
     expect(await howManyBalls()).toBe(9);
@@ -134,15 +135,14 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
     await page.close();
   }, 30_000);
 
-  it.each([320, 390, 1366])('at %i px the Admin button is on Live and Matches, whole and not over anything', async (width) => {
-    const longName = { ...admin, user: { ...admin.user, name: 'Bartholomew Venkataraghavan' } };
-    for (const [who, blocked] of [[admin, false], [longName, true]] as const) {
+  it.each([320, 390, 1366])('at %i px Controls and Log out are on Live and Matches, whole and not over anything', async (width) => {
+    for (const blocked of [false, true]) {
       const page = await browser.newPage({ viewport: { width, height: 800 } });
       if (blocked) await page.routeWebSocket('**/ws*', (ws) => ws.close()); // the longest status text
-      await page.addInitScript((auth) => localStorage.setItem('krikbuzz:auth', JSON.stringify(auth)), who);
+      await page.addInitScript((auth) => localStorage.setItem('krikbuzz:auth', JSON.stringify(auth)), admin);
       for (const path of ['/', '/matches']) {
         await page.goto(`${base}${path}`, { waitUntil: 'load' });
-        const parts = [page.getByRole('link', { name: 'Admin', exact: true }), page.locator('button[aria-haspopup="menu"]')];
+        const parts = [page.getByRole('link', { name: 'Controls', exact: true }), page.getByRole('button', { name: 'Log out', exact: true })];
         if (path === '/') parts.push(page.getByRole('link', { name: 'Matches', exact: true }), page.locator('header [role="status"]'), page.locator('header h1'));
         else parts.push(page.getByRole('heading', { name: 'Matches', exact: true }));
         if (path === '/' && blocked) await page.getByText('Updating every few seconds').waitFor({ timeout: 15_000 });
@@ -159,12 +159,12 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
     }
   }, 60_000);
 
-  it.each([320, 1366])('at %i px every page has Log in or the name menu, and the menu opens in full', async (width) => {
+  it.each([320, 1366])('at %i px every page has Log in, a fan\'s name menu that opens in full, or an admin\'s two buttons', async (width) => {
     for (const path of ['/', '/card', '/predict', '/chat', '/ask', '/matches', '/summary', '/admin']) {
       const guest = await open(path, null, width);
       await guest.getByRole('link', { name: 'Log in', exact: true }).first().waitFor();
       await guest.close();
-      const page = await open(path, admin, width);
+      const page = await open(path, fan, width);
       await page.locator('button[aria-haspopup="menu"]').click();
       const item = page.getByRole('menuitem', { name: 'Log out' });
       await item.click({ trial: true }); // fails if anything covers it
@@ -172,8 +172,22 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
       await page.close();
+      const boss = await open(path, admin, width);
+      for (const button of [boss.getByRole('link', { name: 'Controls', exact: true }), boss.getByRole('button', { name: 'Log out', exact: true })]) {
+        await button.click({ trial: true });
+        const at = (await button.boundingBox())!;
+        expect(at.x).toBeGreaterThanOrEqual(0);
+        expect(at.x + at.width).toBeLessThanOrEqual(width);
+      }
+      expect(await boss.locator('button[aria-haspopup="menu"]').count()).toBe(0);
+      expect(await boss.getByText('Boss', { exact: true }).and(boss.locator('header *')).count()).toBe(0);
+      expect(await boss.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await boss.getByRole('button', { name: 'Log out', exact: true }).click();
+      await boss.getByRole('link', { name: 'Log in', exact: true }).first().waitFor();
+      expect(await boss.evaluate(() => localStorage.getItem('krikbuzz:auth'))).toBeNull();
+      await boss.close();
     }
-  }, 40_000);
+  }, 60_000);
 
   it('after logging in, an admin lands on Admin, unless another page sent them; a fan goes back', async () => {
     async function logIn(page: Page, email: string) {

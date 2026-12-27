@@ -95,7 +95,7 @@ function AdminTools({ token }: { token: string }) {
 
   const button = 'min-h-11 rounded-btn border-0 px-4 font-semibold disabled:opacity-50';
   return (
-    <MatchPage title="Admin" live={live} wide>
+    <MatchPage title="Match controls" live={live} wide>
       <p aria-live="polite" className={`m-0 min-h-[30px] flex-none px-5 pt-2 font-semibold ${note?.bad ? 'text-wicket' : 'text-peacock'}`}>
         {note?.text}
       </p>

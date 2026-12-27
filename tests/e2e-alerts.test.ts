@@ -112,13 +112,13 @@ describe('alerts, with a real browser', () => {
   async function bowl(n: number) {
     for (let i = 0; i < n; i++) await bowlNextBall({ db, hub, matchId: MATCH, config });
   }
-  async function open(opts: { answer?: Parameters<typeof fakePushService>[0]; guest?: boolean; width?: number; userAgent?: string; at?: string; init?: () => void } = {}): Promise<{ page: Page; context: BrowserContext }> {
+  async function open(opts: { answer?: Parameters<typeof fakePushService>[0]; guest?: boolean; admin?: boolean; width?: number; userAgent?: string; at?: string; init?: () => void } = {}): Promise<{ page: Page; context: BrowserContext }> {
     const context = await browser.newContext({ viewport: { width: opts.width ?? 390, height: 800 }, userAgent: opts.userAgent });
     if ((opts.answer ?? 'granted') === 'granted') await context.grantPermissions(['notifications'], { origin: base });
     await context.addInitScript(fakePushService, opts.answer ?? 'granted');
     if (opts.init) await context.addInitScript(opts.init);
     // Only once, so logging out in the test isn't undone by a reload.
-    if (!opts.guest) await context.addInitScript((auth) => sessionStorage.getItem('set') ?? (sessionStorage.setItem('set', '1'), localStorage.setItem('krikbuzz:auth', JSON.stringify(auth))), fan);
+    if (!opts.guest) await context.addInitScript((auth) => sessionStorage.getItem('set') ?? (sessionStorage.setItem('set', '1'), localStorage.setItem('krikbuzz:auth', JSON.stringify(auth))), opts.admin ? { ...fan, user: { ...fan.user, role: 'admin' } } : fan);
     const page = await context.newPage();
     page.setDefaultTimeout(8_000);
     await page.goto(opts.at ?? base, { waitUntil: 'domcontentloaded' });
@@ -173,13 +173,13 @@ describe('alerts, with a real browser', () => {
     await context.close();
   }, 30_000);
 
-  it('stop on this browser when the fan logs out', async () => {
-    const { page, context } = await open();
+  it.each(['fan', 'admin'])('stop on this browser when the %s logs out', async (who) => {
+    const { page, context } = await open({ admin: who === 'admin' });
     await alertMe(page).click();
     await page.getByRole('button', { name: 'Turn on alerts' }).click();
     await alertsOn(page).waitFor();
-    await page.getByRole('button', { name: 'Fan', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Log out' }).click();
+    if (who === 'fan') await page.getByRole('button', { name: 'Fan', exact: true }).click();
+    await page.getByRole(who === 'fan' ? 'menuitem' : 'button', { name: 'Log out' }).click();
     await page.getByRole('link', { name: 'Log in' }).waitFor();
     expect(await alertMe(page).count()).toBe(0);
     await expect.poll(saved).toHaveLength(0);
