@@ -11,7 +11,7 @@ export function CompactMatchHeader({ title, live, short = false }: { title: stri
   const lostText = live.connection === 'polling' ? 'Updating every few seconds' : 'Reconnecting';
   if (short) {
     return (
-      <header className="flex-none px-4 py-1.5 text-white" style={BACKGROUND}>
+      <header className="flex-none px-side-4 py-1.5 text-white" style={BACKGROUND}>
         <div className="flex items-baseline justify-between gap-2">
           <h1 className="m-0 whitespace-nowrap font-khand text-[22px] font-bold leading-[1.2]">{title}</h1>
           {live.scorecard && live.battingTeamName && (
@@ -31,7 +31,7 @@ export function CompactMatchHeader({ title, live, short = false }: { title: stri
   }
   return (
     <header
-      className="relative z-10 flex-none px-5 pb-3.5 pt-4 text-white"
+      className="relative z-10 flex-none px-side-5 pb-3.5 pt-4 text-white"
       style={BACKGROUND}
     >
       <CricketBall size={190} className="-right-[76px] -top-[50px]" />

@@ -47,30 +47,30 @@ export function LoginPage() {
   // On a phone it grows past the screen and the page scrolls. Never clip it here: the ball clips itself.
   const page = (
     <div
-      className="mx-auto flex min-h-full w-full max-w-[390px] flex-col lg:h-full lg:overflow-hidden font-mukta text-[15px] leading-[1.4] text-white lg:grid lg:min-h-0 lg:max-w-none lg:flex-1 lg:grid-cols-[minmax(0,1fr)_460px] lg:grid-rows-[1fr_auto] lg:rounded-panel"
+      className="mx-auto flex min-h-full w-full flex-col lg:h-full lg:overflow-hidden font-mukta text-[15px] leading-[1.4] text-white lg:grid lg:min-h-0 lg:max-w-none lg:flex-1 lg:grid-cols-[minmax(0,1fr)_460px] lg:grid-rows-[1fr_auto] lg:rounded-panel"
       style={{ background: 'linear-gradient(165deg, #052630 0%, #0F5C69 85%)' }}
     >
       <header className="relative h-[116px] flex-none lg:h-auto lg:min-h-[330px]">
-        <CricketBall size={430} className="left-[60px] top-[-120px] lg:left-auto lg:right-10" />
+        <CricketBall size={430} className="left-[60px] top-[-120px] sm:-right-[100px] sm:left-auto lg:right-10" />
         {!isLaptop && (
-          <div className="relative z-10 flex items-center justify-between px-5 pt-3">
+          <div className="relative z-10 flex items-center justify-between px-side-5 pt-3">
             <Link to="/" className={`${PILL} bg-peacock-deep text-white no-underline`}>
               Back to live
             </Link>
             <HeaderPill guestLink={false} />
           </div>
         )}
-        <h1 className="absolute bottom-2 left-6 m-0 font-khand text-[44px] font-bold leading-[0.88] lg:bottom-5 lg:text-[64px]">
+        <h1 className="absolute bottom-2 left-side-6 m-0 font-khand text-[44px] font-bold leading-[0.88] lg:bottom-5 lg:text-[64px]">
           Krikbuzz <br className="hidden lg:inline" />
           Live
         </h1>
       </header>
 
-      <p className="mx-6 mb-3 mt-2.5 flex-none text-[16px] leading-[1.35] lg:col-start-1 lg:mb-[22px] lg:mt-0 lg:text-[18px]">
+      <p className="mx-side-6 mb-3 mt-2.5 flex-none text-[16px] leading-[1.35] lg:col-start-1 lg:mb-[22px] lg:mt-0 lg:text-[18px]">
         Every ball in under a second. Call the next over before it&rsquo;s bowled.
       </p>
 
-      <main className="flex flex-1 flex-col gap-3.5 rounded-t-panel bg-white px-6 py-5 text-ink lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-center lg:overflow-y-auto lg:rounded-none lg:px-10">
+      <main className="flex flex-1 flex-col gap-3.5 rounded-t-panel bg-white px-side-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-5 text-ink lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-center lg:overflow-y-auto lg:rounded-none lg:px-10">
         <div className="grid grid-cols-2 gap-1 rounded-btn bg-soft p-1" role="tablist" aria-label="Sign up or log in">
           {(['signup', 'login'] as const).map((m) => (
             <button

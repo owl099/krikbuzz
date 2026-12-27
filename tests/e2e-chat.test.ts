@@ -242,10 +242,10 @@ describe('Chat screen, with a real browser', () => {
 
     // The viewport tag asks for a shorter page here, and only here.
     const tag = () => page.locator('meta[name="viewport"]').getAttribute('content');
-    expect(await tag()).toBe('width=device-width, initial-scale=1, interactive-widget=resizes-content');
+    expect(await tag()).toBe('width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content');
     await keyboardLeaves(page, phone, null);
     await tabs.getByRole('link', { name: 'Card' }).click();
-    await expect.poll(tag).toBe('width=device-width, initial-scale=1');
+    await expect.poll(tag).toBe('width=device-width, initial-scale=1, viewport-fit=cover');
     await context.close();
   }, 30_000);
 

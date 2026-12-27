@@ -62,12 +62,13 @@ const TABS: { to: string; label: string; icon: ReactNode }[] = [
   },
 ];
 
+/** Its background reaches down behind the phone's own gesture bar; its buttons stay above it. */
 export function BottomNav() {
   return (
     <nav
       aria-label="Match"
-      className="grid flex-none grid-cols-5 border-t border-line bg-white text-center text-[13px] font-mukta font-semibold"
-      style={{ height: 66 }}
+      className="grid flex-none grid-cols-5 border-t border-line bg-white px-[var(--side)] pb-[env(safe-area-inset-bottom)] text-center text-[13px] font-mukta font-semibold"
+      style={{ height: 'calc(66px + env(safe-area-inset-bottom))' }}
     >
       {TABS.map((tab) => (
         <NavLink

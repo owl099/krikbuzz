@@ -98,7 +98,7 @@ export function ChatPanel({ matchId, live, chat, typing = false }: { matchId: st
         ref={listRef}
         role="log"
         aria-label="Messages"
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-1 pt-3.5 max-lg:overscroll-contain"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-side-4 pb-1 pt-3.5 max-lg:overscroll-contain"
       >
         {status === 'loading' && <p className="m-0 text-center text-muted">Loading messages…</p>}
         {status === 'error' && (
@@ -133,11 +133,11 @@ export function ChatPanel({ matchId, live, chat, typing = false }: { matchId: st
         )}
       </div>
 
-      <p aria-live="polite" className={`m-0 flex-none px-4 pt-1.5 font-semibold ${problem ? 'text-wicket' : 'text-muted'}`}>
+      <p aria-live="polite" className={`m-0 flex-none px-side-4 pt-1.5 font-semibold ${problem ? 'text-wicket' : 'text-muted'}`}>
         {problem ?? (auth ? LIMIT_NOTE : 'Anyone can read. Log in to join in.')}
       </p>
       {auth ? (
-        <form onSubmit={send} className="flex flex-none gap-2 px-4 py-2.5">
+        <form onSubmit={send} className="flex flex-none gap-2 px-side-4 py-2.5">
           <input
             type="text"
             aria-label="Your message"
@@ -163,7 +163,7 @@ export function ChatPanel({ matchId, live, chat, typing = false }: { matchId: st
           </button>
         </form>
       ) : (
-        <div className="flex-none px-4 py-2.5">
+        <div className="flex-none px-side-4 py-2.5">
           <Link
             to="/login"
             state={{ from: pathname }}

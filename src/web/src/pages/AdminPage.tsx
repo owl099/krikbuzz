@@ -96,10 +96,10 @@ function AdminTools({ token }: { token: string }) {
   const button = 'min-h-11 rounded-btn border-0 px-4 font-semibold disabled:opacity-50';
   return (
     <MatchPage title="Match controls" live={live} wide>
-      <p aria-live="polite" className={`m-0 min-h-[30px] flex-none px-5 pt-2 font-semibold ${note?.bad ? 'text-wicket' : 'text-peacock'}`}>
+      <p aria-live="polite" className={`m-0 min-h-[30px] flex-none px-side-5 pt-2 font-semibold ${note?.bad ? 'text-wicket' : 'text-peacock'}`}>
         {note?.text}
       </p>
-      <main className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
+      <main className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-side-5 pb-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
         <section aria-label="Simulator" className="flex-none">
           <h2 className="m-0 font-khand text-[23px] font-bold">Simulator</h2>
           <div className="flex justify-between border-b border-line py-2">

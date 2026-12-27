@@ -39,7 +39,7 @@ export function PredictPage() {
 
   return (
     <MatchPage title="Call the over" live={live}>
-      <main className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pt-3.5 lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:overflow-hidden lg:pb-3.5">
+      <main className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-side-4 pt-3.5 lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:overflow-hidden lg:pb-3.5">
         <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-3.5 lg:overflow-y-auto">
           <PredictWidget matchId={MATCH_ID} openOver={openOver} myPicks={myPicks} large />
 

@@ -40,7 +40,7 @@ export function MatchPage({ title, live, wide = false, keyboard = null, children
 
   return (
     <div
-      className={`mx-auto flex h-full max-w-[390px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink ${keyboard ? 'fixed inset-x-0' : ''}`}
+      className={`flex h-full flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink ${keyboard ? 'fixed left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]' : ''}`}
       style={keyboard ?? undefined}
     >
       <CompactMatchHeader title={title} live={live} short={keyboard !== null} />

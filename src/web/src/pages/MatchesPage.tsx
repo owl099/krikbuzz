@@ -111,12 +111,12 @@ export function MatchesPage() {
     );
   }
   return (
-    <div className="mx-auto flex h-full max-w-[390px] flex-col bg-white font-mukta text-[15px] leading-[1.4] text-ink">
-      <header className="relative z-10 flex flex-none flex-wrap items-center justify-between gap-x-2 px-5 pb-3 pt-4">
+    <div className="flex h-full flex-col bg-white font-mukta text-[15px] leading-[1.4] text-ink">
+      <header className="relative z-10 flex flex-none flex-wrap items-center justify-between gap-x-2 px-side-5 pb-3 pt-4">
         <h1 className="m-0 font-khand text-[40px] font-bold leading-[1.1]">Matches</h1>
         <HeaderPill />
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{body}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-side-5 pb-5">{body}</div>
       <BottomNav />
     </div>
   );

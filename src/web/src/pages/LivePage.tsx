@@ -106,10 +106,10 @@ function LaptopLive({ live, myPicks, summary, chat }: LiveProps & { chat: ChatMe
 
 function PhoneLive({ live, myPicks, summary }: LiveProps) {
   return (
-    <div className="mx-auto flex h-full max-w-[390px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink">
+    <div className="flex h-full flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink">
       {/* A short phone can't fit all of this, so it scrolls, and the tabs stay. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <header className="relative z-10 flex-none px-5 pb-3 pt-2.5 text-white" style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}>
+        <header className="relative z-10 flex-none px-side-5 pb-3 pt-2.5 text-white" style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}>
           <CricketBall size={300} className="-right-[120px] -top-[70px]" />
 
           {/* One more button for admins, so on a narrow phone the buttons may need their own line. */}
@@ -167,7 +167,7 @@ function PhoneLive({ live, myPicks, summary }: LiveProps) {
           <EmptyMatchState teamA={live.battingTeamName ?? ''} teamB={live.bowlingTeamName ?? ''} />
         ) : (
           <>
-            <section aria-label="At the crease" className="flex flex-none gap-3 bg-soft px-5 py-2.5">
+            <section aria-label="At the crease" className="flex flex-none gap-3 bg-soft px-side-5 py-2.5">
               <div className="flex flex-1 flex-col">
                 {live.batters.map((b) => (
                   <span key={b.name} className="font-semibold">
@@ -187,7 +187,7 @@ function PhoneLive({ live, myPicks, summary }: LiveProps) {
             </section>
 
             {live.thisOver && <ThisOver thisOver={live.thisOver} />}
-            <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} compact className="mx-4" />
+            <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} compact className="mx-side-4" />
             <BallLog balls={live.currentInningsBalls} />
           </>
         )}

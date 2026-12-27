@@ -3,6 +3,8 @@ export default {
   content: ['./src/web/index.html', './src/web/src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      // Usual side padding, plus whatever centres the content on a tablet (see --side in styles).
+      spacing: { 'side-4': 'calc(1rem + var(--side))', 'side-5': 'calc(1.25rem + var(--side))', 'side-6': 'calc(1.5rem + var(--side))' },
       colors: {
         peacock: '#0F5461',
         'peacock-deep': '#083541',

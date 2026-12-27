@@ -126,7 +126,7 @@ export function ScorecardPage() {
 
   return (
     <MatchPage title="Scorecard" live={live} wide>
-      <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-3.5 pt-3 lg:overflow-hidden lg:pb-0">
+      <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-side-5 pb-3.5 pt-3 lg:overflow-hidden lg:pb-0">
         <div role="tablist" aria-label="Innings" className="grid flex-none grid-cols-2 gap-1 rounded-btn bg-soft p-1 lg:w-[420px]">
           {tabs.map((tab) => {
             const isSelected = tab === selected;

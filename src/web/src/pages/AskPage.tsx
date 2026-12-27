@@ -76,7 +76,7 @@ export function AskPage() {
     <MatchPage title="Ask the match" live={live} keyboard={keyboard}>
       {/* On a laptop, until something is asked, the prompt and the box sit together in the middle. */}
       <div className={`mx-auto flex min-h-0 w-full flex-1 flex-col lg:max-w-[760px] lg:pb-2 ${asked.length === 0 ? 'lg:justify-center' : ''}`}>
-        <main ref={listRef} role="log" aria-label="Questions and answers" className={`flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pb-1 pt-4 max-lg:overscroll-contain ${asked.length === 0 ? 'lg:flex-none lg:text-center' : ''}`}>
+        <main ref={listRef} role="log" aria-label="Questions and answers" className={`flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-side-4 pb-1 pt-4 max-lg:overscroll-contain ${asked.length === 0 ? 'lg:flex-none lg:text-center' : ''}`}>
           {asked.length === 0 && <p className="m-0 text-[17px] text-muted">Ask about the score, a player or an over, in English, Hindi or Hinglish.</p>}
           {asked.map(({ id, question, answer }) => (
             <div key={id} className="flex flex-none flex-col gap-3.5">
@@ -94,7 +94,7 @@ export function AskPage() {
           ))}
         </main>
 
-        <div role="group" aria-label="Suggested questions" className={`${typing ? 'hidden' : 'flex'} flex-none flex-wrap gap-2 px-4 pt-2 ${asked.length === 0 ? 'lg:justify-center' : ''}`}>
+        <div role="group" aria-label="Suggested questions" className={`${typing ? 'hidden' : 'flex'} flex-none flex-wrap gap-2 px-side-4 pt-2 ${asked.length === 0 ? 'lg:justify-center' : ''}`}>
           {ASK_SUGGESTIONS.map((question) => (
             <button
               key={question}
@@ -107,11 +107,11 @@ export function AskPage() {
             </button>
           ))}
         </div>
-        <p aria-live="polite" className={`m-0 flex-none px-4 font-semibold text-wicket ${problem ? 'pt-1.5' : ''}`}>
+        <p aria-live="polite" className={`m-0 flex-none px-side-4 font-semibold text-wicket ${problem ? 'pt-1.5' : ''}`}>
           {problem}
         </p>
         {micRow && (
-          <div className="flex h-11 flex-none items-center px-4 text-[15px]">
+          <div className="flex h-11 flex-none items-center px-side-4 text-[15px]">
             <p role="status" className={`m-0 flex items-center gap-2 font-semibold ${speech.status === 'off' ? 'sr-only' : ''}`}>
               {speech.status === 'starting' && 'Starting the microphone…'}
               {speech.status === 'listening' && (
@@ -139,7 +139,7 @@ export function AskPage() {
             )}
           </div>
         )}
-        <form onSubmit={submit} className={`flex flex-none gap-2 px-4 pb-2.5 ${micRow ? '' : 'pt-2.5'}`}>
+        <form onSubmit={submit} className={`flex flex-none gap-2 px-side-4 pb-2.5 ${micRow ? '' : 'pt-2.5'}`}>
           <input
             type="text"
             aria-label="Your question"

@@ -302,6 +302,32 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
     }
   }, 30_000);
 
+  it.each([320, 360, 393, 412, 768])('at %i px pages fill the width, and the tabs stay above the gesture bar with their background behind it', async (width) => {
+    const page = await open('/', admin, width);
+    const cdp = await page.context().newCDPSession(page);
+    for (const [top, bottom] of [[0, 48], [47, 34]] as const) { // an Android phone, and an iPhone from its Home Screen
+      await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top, bottom, left: 0, right: 0 } } as never);
+      for (const path of ['/', '/card', '/predict', '/chat', '/ask', '/matches', '/summary', '/admin', '/login']) {
+        await page.goto(`${base}${path}`, { waitUntil: 'load' });
+        await page.locator('h1, header p').first().waitFor();
+        if (path === '/chat') await page.getByPlaceholder('Say something').waitFor();
+        const at = await page.evaluate(() => {
+          const box = (el: Element | Range | null | undefined) => el && (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(el.getBoundingClientRect());
+          const words = document.querySelector('main p, main h2, main label, [role="log"] p');
+          const range = document.createRange(); // the words, without their padding
+          if (words) range.selectNodeContents(words);
+          return { frame: box(document.querySelector('#root > *'))!, tabs: box(document.querySelector('nav')), tab: box(document.querySelector('nav a')), words: words && box(range), wide: document.documentElement.scrollWidth, height: window.innerHeight };
+        });
+        expect([path, at.frame.left, at.frame.right, at.wide]).toEqual([path, 0, width, width]);
+        expect(at.frame.top).toBe(top);
+        expect(at.frame.bottom).toBeGreaterThanOrEqual(at.height);
+        if (at.tabs) expect([path, at.tabs.bottom, at.tab!.bottom]).toEqual([path, at.height, at.height - bottom]);
+        if (at.words && width === 768) expect(at.words.right - at.words.left).toBeLessThanOrEqual(640);
+      }
+    }
+    await page.close();
+  }, 60_000);
+
   it('puts Predict beside the balls on a laptop, above them on a phone, and nothing sticks out sideways', async () => {
     for (const [width, beside] of [[1366, true], [390, false]] as const) {
       const page = await open('/', null, width);

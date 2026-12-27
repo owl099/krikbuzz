@@ -14,6 +14,33 @@ body,
   height: 100%;
 }
 
+/* The page reaches the edges of the screen (viewport-fit=cover), so these keep it clear of a notch, or an iPhone's
+   status bar. The bottom is left to whatever is down there, such as the tabs. All zero on laptops. */
+#root {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  height: env(safe-area-inset-top);
+  background: #052630;
+}
+
+/* Phones use the whole width. Wider than 640px, headers still do, but text keeps a comfortable width. */
+:root {
+  --side: 0px;
+}
+
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  :root {
+    --side: calc((100vw - 640px) / 2);
+  }
+}
+
 body {
   margin: 0;
   background: #ffffff;

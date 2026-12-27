@@ -73,10 +73,10 @@ export function SummaryPage() {
 
   const page = (
     <div
-      className="mx-auto flex h-full w-full max-w-[390px] flex-col overflow-y-auto font-mukta text-[15px] leading-[1.4] text-white lg:grid lg:min-h-0 lg:max-w-none lg:flex-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[1fr_auto] lg:rounded-panel"
+      className="mx-auto flex h-full w-full flex-col overflow-y-auto font-mukta text-[15px] leading-[1.4] text-white lg:grid lg:min-h-0 lg:max-w-none lg:flex-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[1fr_auto] lg:rounded-panel"
       style={{ background: 'linear-gradient(165deg, #052630 0%, #0F5C69 85%)' }}
     >
-      <header className="relative z-10 box-border min-h-[290px] flex-none px-6 py-5 lg:row-span-2">
+      <header className="relative z-10 box-border min-h-[290px] flex-none px-side-6 py-5 lg:row-span-2">
         <CricketBall size={400} className="-right-[235px] -top-[50px] lg:-bottom-[150px] lg:-left-[90px] lg:right-auto lg:top-auto" />
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[17px] font-semibold">{isLastMatch(summary, live) ? 'Last match' : summary.innings === 1 ? 'Innings break' : 'Match over'}</p>
@@ -106,7 +106,7 @@ export function SummaryPage() {
         )}
       </header>
 
-      <main className="flex flex-1 flex-col px-6 lg:justify-center lg:py-5 lg:pl-10">
+      <main className="flex flex-1 flex-col px-side-6 lg:justify-center lg:py-5 lg:pl-10">
         <h2 className="font-khand text-[23px] font-bold leading-[1.1]">How they got there</h2>
         <ol className="mt-1">
           {summary.highlights.map((h) => (
@@ -122,7 +122,7 @@ export function SummaryPage() {
         <p className="my-3.5 text-[14px] text-[#DCEBEC]">{credit}</p>
       </main>
 
-      <div className="flex-none px-6 pb-6 lg:pl-10">
+      <div className="flex-none px-side-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:pl-10">
         <Link to="/predict" className="flex h-[52px] items-center justify-center rounded-xl bg-champagne px-5 font-khand text-[23px] font-bold leading-none text-ink">
           {live.openOver ? `Call over ${live.openOver.over}` : 'Call the next over'}
         </Link>
