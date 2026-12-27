@@ -2,7 +2,8 @@
 
 A real-time cricket match centre: live score and ball-by-ball commentary, a
 scorecard, over-by-over predictions with a leaderboard, fan chat, "Ask the
-match", and a short summary when an innings ends. A demo match between Jaipur and Kochi Tides runs all the time, one ball
+match" (typed or spoken), alerts for wickets and sixes, and a short summary when an
+innings ends. A demo match between Jaipur and Kochi Tides runs all the time, one ball
 every 2.5 seconds.
 
 Live: https://krikbuzz-production-46bc22c7.up.railway.app
@@ -20,13 +21,14 @@ npm install
 npm run dev:db       # local Postgres on :5433 (real binaries, no Docker); leave it running
 cp .env.example .env # set a real JWT_SECRET: the example one is refused
 npm run db:seed      # creates the admin from ADMIN_EMAIL/ADMIN_PASSWORD
-npm run dev          # API, WebSocket and the demo match on :3000
-npm run dev:web      # the web app, in a second terminal
+npm run dev          # API, WebSocket and the demo match on :3000; leave it running
+npm run dev:web      # the web app on :5173, in a third terminal
 ```
 
 `GROQ_API_KEY` and `GEMINI_API_KEY` are optional. Without them everything still
 works: chat is checked by the word list, every ball keeps its ready-made line,
 innings summaries are ready-made, and Ask the match answers the common questions.
+Alerts need their own keys: see Alerts below.
 
 ## How it works
 
@@ -40,14 +42,17 @@ innings summaries are ready-made, and Ask the match answers the common questions
 - **Predictions.** An over locks the moment any ball of it is bowled, wides
   included. Points are given once, in the same transaction as the over's last ball.
 - **Chat.** A word list checks every message, then an AI model on Groq.
-- **Admins.** Match controls (the Controls button at the top of every page, for admins) shows whether the match
-  is running, bowls an extra ball and deletes chat messages. The server checks the
+- **Admins.** Instead of a name menu, admins have two buttons at the top of every page:
+  Controls and Log out. Controls opens Match controls, which shows whether the match is
+  running, bowls an extra ball and deletes chat messages. The server checks the
   role on every request, so a fan gets a 403 whatever their browser says. The
   demo match starts by itself with the server.
-- **Screens.** Phones have tabs at the bottom. From 1024 px wide there's a bar at the top
+- **Screens.** Phones have tabs at the bottom and use the full width; on tablets, text
+  and forms stay within 640 px. From 1024 px wide there's a bar at the top
   instead, with the score always in view, and Live shows the scorecard, the commentary
   (all balls, wickets or boundaries) and predictions, leaderboard and chat side by side.
-  Each page uses one WebSocket. While a phone's keyboard is open, Chat and Ask fit the space above it.
+  Each page uses one WebSocket. While a phone's keyboard is open, Chat and Ask fit the
+  space above it.
 
 ## Commentary
 
@@ -103,9 +108,9 @@ extra code. This was one afternoon; other times may differ.
 from, like "From the scorecard, up to ball 16.3". Common questions in English,
 Hindi and Hinglish are understood without AI. For the rest, an AI model on Groq
 picks one lookup from a fixed list, and that is all it does: the numbers come
-from the saved balls and the sentences are ours. It also knows the best
-and biggest over, the biggest partnership and the most economical bowler of an innings. If the data can't answer, it
-says so. Questions are not saved.
+from the saved balls and the sentences are ours. It also knows the best and biggest
+over, the biggest partnership and the most economical bowler of an innings. If the
+data can't answer, it says so. Questions are not saved.
 
 A fan can also tap the microphone and speak in English (India) or Hindi. The words
 go in the question box to be checked, and are never sent by themselves. This uses
@@ -125,7 +130,8 @@ step takes over 10 seconds, the page says which step it was, with a short code:
 They use standard Web Push: a service worker, the `web-push` package and a table
 of subscriptions. The server only sends to the known push services (Google,
 Mozilla, Microsoft and Apple), saves at most 5 browsers for each fan, and deletes
-the ones that are gone. The text comes from the saved balls. The service worker
+the ones that are gone. Logging out turns alerts off on that device. The text comes
+from the saved balls. The service worker
 caches nothing.
 
 An alert starts after its ball has been saved and sent, and nothing waits for it.
@@ -168,3 +174,12 @@ out-of-order balls and how long delivery took. GitHub runs it every 6 hours.
 - Pausing the demo match or choosing the next ball from Match controls.
 - Offline mode.
 - More than one match: the list shows the one demo match.
+
+## Known problems
+
+- The browser test "the service worker shows one alert at a time" sometimes fails: the
+  notification isn't showing within the second the test allows. It passes when run again. We
+  haven't found the cause.
+- On some Android phones there is a small empty gap below the menu, by the gesture bar.
+- If the connection drops while a match page is still loading, it shows "Something went
+  wrong" and doesn't try again by itself. Reloading the page fixes it.
