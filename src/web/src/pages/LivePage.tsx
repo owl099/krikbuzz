@@ -107,88 +107,91 @@ function LaptopLive({ live, myPicks, summary, chat }: LiveProps & { chat: ChatMe
 function PhoneLive({ live, myPicks, summary }: LiveProps) {
   return (
     <div className="mx-auto flex h-full max-w-[390px] flex-col overflow-hidden bg-white font-mukta text-[15px] leading-[1.4] text-ink">
-      <header className="relative z-10 flex-none px-5 pb-3 pt-2.5 text-white" style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}>
-        <CricketBall size={300} className="-right-[120px] -top-[70px]" />
+      {/* A short phone can't fit all of this, so it scrolls, and the tabs stay. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <header className="relative z-10 flex-none px-5 pb-3 pt-2.5 text-white" style={{ background: 'linear-gradient(120deg, #052630 0%, #0F5C69 85%)' }}>
+          <CricketBall size={300} className="-right-[120px] -top-[70px]" />
 
-        {/* One more button for admins, so on a narrow phone the buttons may need their own line. */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-          <p className="m-0 font-khand text-[22px] font-bold leading-none">Krikbuzz Live</p>
-          <div className="flex items-center gap-2">
-            <Link to="/matches" className={`${PILL} bg-peacock-deep text-white no-underline`}>
-              Matches
-            </Link>
-            <HeaderPill />
-          </div>
-        </div>
-
-        <div className="relative mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <h1 className="m-0 text-[17px] font-semibold leading-[1.3]">{TEAMS}</h1>
-          <SimulatedLabel />
-        </div>
-        <div className="relative mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <span className="flex items-center gap-1.5 rounded-full bg-peacock-deep px-2.5 py-0.5 text-[14px] font-semibold" role="status">
-            <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
-            {connectionLabel(live.connection)}
-          </span>
-          <p className="m-0">{headline(live)}</p>
-        </div>
-
-        {live.scorecard && (
-          <div className="relative mt-3 flex items-baseline gap-3.5">
-            <span className="font-khand text-[84px] font-bold leading-[0.95] [font-variant-numeric:tabular-nums]">
-              {live.scorecard.runs}/{live.scorecard.wickets}
-            </span>
-            <span className="font-khand text-[30px] font-semibold leading-none">{live.scorecard.oversDisplay} ov</span>
-          </div>
-        )}
-
-        {live.chaseStatus && (
-          <p className="relative mt-1.5 text-[17px] font-semibold text-champagne">
-            {live.chaseStatus.runsNeeded} needed off {pluralize(live.chaseStatus.ballsRemaining, 'ball')}
-          </p>
-        )}
-
-        <div className="relative mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
-          {live.scorecard && <span>Run rate {live.scorecard.runRate.toFixed(2)}</span>}
-          {live.firstInningsScorecard && (
-            <span>
-              {live.bowlingTeamName} {live.firstInningsScorecard.runs}/{live.firstInningsScorecard.wickets}
-            </span>
-          )}
-          <AlertButton matchId={MATCH_ID} round={live.round} />
-        </div>
-      </header>
-
-      {summary && <SummaryCard summary={summary} heading={summaryHeading(summary, live)} />}
-
-      {!live.hasAnyBallThisRound ? (
-        <EmptyMatchState teamA={live.battingTeamName ?? ''} teamB={live.bowlingTeamName ?? ''} />
-      ) : (
-        <>
-          <section aria-label="At the crease" className="flex flex-none gap-3 bg-soft px-5 py-2.5">
-            <div className="flex flex-1 flex-col">
-              {live.batters.map((b) => (
-                <span key={b.name} className="font-semibold">
-                  {b.name} {b.runs} ({b.balls})
-                  {b.name === live.facing && <Facing />}
-                </span>
-              ))}
+          {/* One more button for admins, so on a narrow phone the buttons may need their own line. */}
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+            <p className="m-0 font-khand text-[22px] font-bold leading-none">Krikbuzz Live</p>
+            <div className="flex items-center gap-2">
+              <Link to="/matches" className={`${PILL} bg-peacock-deep text-white no-underline`}>
+                Matches
+              </Link>
+              <HeaderPill />
             </div>
-            {live.bowlerFigures && (
-              <div className="flex flex-col text-right">
-                <span className="font-semibold">{live.bowlerFigures.name}</span>
-                <span className="text-muted">
-                  {live.bowlerFigures.wickets} for {live.bowlerFigures.runsConceded} in {live.bowlerFigures.oversDisplay}
-                </span>
-              </div>
-            )}
-          </section>
+          </div>
 
-          {live.thisOver && <ThisOver thisOver={live.thisOver} />}
-          <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} compact className="mx-4" />
-          <BallLog balls={live.currentInningsBalls} />
-        </>
-      )}
+          <div className="relative mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h1 className="m-0 text-[17px] font-semibold leading-[1.3]">{TEAMS}</h1>
+            <SimulatedLabel />
+          </div>
+          <div className="relative mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="flex items-center gap-1.5 rounded-full bg-peacock-deep px-2.5 py-0.5 text-[14px] font-semibold" role="status">
+              <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
+              {connectionLabel(live.connection)}
+            </span>
+            <p className="m-0">{headline(live)}</p>
+          </div>
+
+          {live.scorecard && (
+            <div className="relative mt-3 flex items-baseline gap-3.5">
+              <span className="font-khand text-[84px] font-bold leading-[0.95] [font-variant-numeric:tabular-nums]">
+                {live.scorecard.runs}/{live.scorecard.wickets}
+              </span>
+              <span className="font-khand text-[30px] font-semibold leading-none">{live.scorecard.oversDisplay} ov</span>
+            </div>
+          )}
+
+          {live.chaseStatus && (
+            <p className="relative mt-1.5 text-[17px] font-semibold text-champagne">
+              {live.chaseStatus.runsNeeded} needed off {pluralize(live.chaseStatus.ballsRemaining, 'ball')}
+            </p>
+          )}
+
+          <div className="relative mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
+            {live.scorecard && <span>Run rate {live.scorecard.runRate.toFixed(2)}</span>}
+            {live.firstInningsScorecard && (
+              <span>
+                {live.bowlingTeamName} {live.firstInningsScorecard.runs}/{live.firstInningsScorecard.wickets}
+              </span>
+            )}
+            <AlertButton matchId={MATCH_ID} round={live.round} />
+          </div>
+        </header>
+
+        {summary && <SummaryCard summary={summary} heading={summaryHeading(summary, live)} />}
+
+        {!live.hasAnyBallThisRound ? (
+          <EmptyMatchState teamA={live.battingTeamName ?? ''} teamB={live.bowlingTeamName ?? ''} />
+        ) : (
+          <>
+            <section aria-label="At the crease" className="flex flex-none gap-3 bg-soft px-5 py-2.5">
+              <div className="flex flex-1 flex-col">
+                {live.batters.map((b) => (
+                  <span key={b.name} className="font-semibold">
+                    {b.name} {b.runs} ({b.balls})
+                    {b.name === live.facing && <Facing />}
+                  </span>
+                ))}
+              </div>
+              {live.bowlerFigures && (
+                <div className="flex flex-col text-right">
+                  <span className="font-semibold">{live.bowlerFigures.name}</span>
+                  <span className="text-muted">
+                    {live.bowlerFigures.wickets} for {live.bowlerFigures.runsConceded} in {live.bowlerFigures.oversDisplay}
+                  </span>
+                </div>
+              )}
+            </section>
+
+            {live.thisOver && <ThisOver thisOver={live.thisOver} />}
+            <PredictWidget matchId={MATCH_ID} openOver={live.openOver} myPicks={myPicks} compact className="mx-4" />
+            <BallLog balls={live.currentInningsBalls} />
+          </>
+        )}
+      </div>
 
       <BottomNav />
     </div>

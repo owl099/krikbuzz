@@ -7,7 +7,7 @@ export function BallLog({ balls }: { balls: BallMessage[] }) {
   const mostRecentFirst = [...balls].sort((a, b) => b.seq - a.seq);
 
   return (
-    <section aria-label="Ball by ball" role="log" className="flex-1 overflow-y-auto px-5">
+    <section aria-label="Ball by ball" role="log" className="min-h-[180px] flex-1 overflow-y-auto px-5">
       {mostRecentFirst.map((ball) => (
         <article key={ball.seq} className="grid grid-cols-[36px_36px_minmax(0,1fr)] gap-2.5 border-b border-line py-2.5">
           <span className="font-khand text-[19px] font-semibold leading-[34px] text-ink">

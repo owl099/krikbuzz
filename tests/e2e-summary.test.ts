@@ -143,7 +143,7 @@ describe('the innings summary, with a real browser', () => {
 
   it('is there for someone who comes late, and after a reconnect', async () => {
     const page = await open('/');
-    await page.getByText('Live', { exact: true }).first().waitFor();
+    await page.locator('header [role="status"]').getByText('Live', { exact: true }).waitFor(); // connected; the tabs say Live while it's still loading
     // Ends while this page is cut off: what the socket sent then is lost.
     await page.context().setOffline(true);
     hub.closeAll();

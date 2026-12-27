@@ -12,6 +12,7 @@ import { WsHub } from '../src/server/ws/hub.js';
 import { JAIPUR, KOCHI } from '../src/shared/roster.js';
 import { toBallMessage, type BallRow } from '../src/shared/types.js';
 import { getTestDb, truncateAll } from './setup/db.js';
+import { canTap, scrollDown } from './setup/scroll.js';
 
 const MATCH = 'demo';
 const config = { oversLimit: 20, teamA: JAIPUR, teamB: KOCHI };
@@ -274,6 +275,32 @@ describe('admin screen, matches list and laptop layout, with a real browser', ()
     }
     await page.close();
   }, 40_000);
+
+  it.each([[360, 640], [320, 568]])('at %i x %i everything on Live can be reached by scrolling, and the tabs stay', async (width, height) => {
+    for (const as of [fan, admin]) {
+      const page = await open('/', as, width);
+      await page.setViewportSize({ width, height });
+      const log = page.getByRole('log', { name: 'Ball by ball' });
+      const reach = async (target: ReturnType<typeof page.locator>) => {
+        for (let i = 0; i < 12 && !(await canTap(target)); i++) await scrollDown(page, 'wheel', 80);
+        expect(await canTap(target)).toBe(true);
+        expect(await canTap(page.getByRole('navigation').getByRole('link', { name: 'Ask' }))).toBe(true);
+      };
+      await log.waitFor();
+      const choose = page.getByRole('button', { name: 'Choose a range' });
+      await reach(choose);
+      await choose.evaluate((el) => (el as HTMLElement).click()); // Playwright's click may scroll
+      await reach(page.getByRole('button', { name: '11+' }));
+      await page.mouse.move(width / 2, 200);
+      await page.mouse.wheel(0, 2000);
+      await page.waitForTimeout(150);
+      const [list, tabs] = [(await log.boundingBox())!, (await page.getByRole('navigation').boundingBox())!];
+      expect(list.height).toBeGreaterThanOrEqual(180);
+      expect(list.y + list.height).toBeLessThanOrEqual(tabs.y + 1);
+      expect(tabs.y + tabs.height).toBe(height);
+      await page.close();
+    }
+  }, 30_000);
 
   it('puts Predict beside the balls on a laptop, above them on a phone, and nothing sticks out sideways', async () => {
     for (const [width, beside] of [[1366, true], [390, false]] as const) {
